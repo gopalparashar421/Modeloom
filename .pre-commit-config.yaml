@@ -1,0 +1,45 @@
+# Pre-commit hooks for Modeloom. https://pre-commit.com
+# One-time setup (from the repo root):  uv run --project modeloom pre-commit install
+# Run on everything:                    uv run --project modeloom pre-commit run --all-files
+#
+# Notes:
+# - Ruff (lint + format) is the only code-quality gate; its version is pinned
+#   to match the Ruff locked in modeloom/uv.lock — bump both together.
+# - Tests are intentionally NOT a commit hook (fast commits; the suite will
+#   run in CI / pre-push once tests exist).
+
+# Local Cursor config is JSONC (comments/trailing commas), not shipped code.
+exclude: ^\.cursor/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      # Public repo + ML artefacts: never commit datasets/models/checkpoints.
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  # Keep modeloom/uv.lock in sync whenever the (subdirectory) project changes.
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 0.9.18
+    hooks:
+      - id: uv-lock
+        files: ^modeloom/(pyproject\.toml|uv\.lock)$
+        args: [--project, modeloom]
