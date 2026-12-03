@@ -1,6 +1,9 @@
 # Pre-commit hooks for Modeloom. https://pre-commit.com
 # One-time setup (from the repo root):  uv run --project modeloom pre-commit install
+#                                       uv run --project modeloom pre-commit install --hook-type commit-msg
 # Run on everything:                    uv run --project modeloom pre-commit run --all-files
+# The second install is what enforces Conventional Commits locally (no CI):
+# the commitizen hook below only runs at the commit-msg stage.
 #
 # Notes:
 # - Ruff (lint + format) is the only code-quality gate; its version is pinned
@@ -43,3 +46,12 @@ repos:
       - id: uv-lock
         files: ^modeloom/(pyproject\.toml|uv\.lock)$
         args: [--project, modeloom]
+
+  # Conventional Commits are the changelog's input (ADR-012): without CI, this
+  # commit-msg hook is the enforcement. `cz bump`'s own "bump:" commits pass.
+  # Keep rev in step with the commitizen locked in modeloom/uv.lock.
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.20.1
+    hooks:
+      - id: commitizen
+        stages: [commit-msg]

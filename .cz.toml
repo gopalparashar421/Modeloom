@@ -1,0 +1,43 @@
+# Commitizen — local, no-CI replacement for release-please.
+# Run every `cz` command from the repo root (this file lives here, next to
+# CHANGELOG.md). Config reference: https://commitizen-tools.github.io/commitizen/config/
+[tool.commitizen]
+name = "cz_conventional_commits"
+# Single version truth, mirrored in modeloom/pyproject.toml via version_files.
+# 0.1.0 is the in-development, not-yet-tagged first release: cut it with
+# `cz changelog --unreleased-version v0.1.0` + a manual tag (see CONTRIBUTING.md).
+version = "0.1.0"
+version_scheme = "semver"
+# Before 1.0.0 a breaking change bumps minor, not major.
+major_version_zero = true
+tag_format = "v$version"
+update_changelog_on_bump = true
+changelog_file = "CHANGELOG.md"
+# Never regenerate released sections (they may carry manual edits).
+changelog_incremental = true
+# Keep a Changelog heading format: ## [x.y.z] - YYYY-MM-DD
+template = "CHANGELOG.md.j2"
+version_files = [
+    "modeloom/pyproject.toml:version",
+]
+# Keep a Changelog section order.
+change_type_order = [
+    "BREAKING CHANGE",
+    "Added",
+    "Changed",
+    "Deprecated",
+    "Removed",
+    "Fixed",
+    "Security",
+]
+
+# Conventional Commits type -> Keep a Changelog section.
+# Only feat/fix/perf/refactor are changelog-relevant to Commitizen; the other
+# types (docs, chore, test, ci, style, build, revert) are intentionally not
+# user-facing changelog entries. Deprecated/Removed/Security have no
+# conventional type — add those by hand (see CONTRIBUTING.md -> Releasing).
+[tool.commitizen.change_type_map]
+feat = "Added"
+fix = "Fixed"
+perf = "Changed"
+refactor = "Changed"
