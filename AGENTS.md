@@ -176,7 +176,7 @@ Home (template card) → Studio loads template graph document → user drags/wir
 |------------|----------|---------|
 | `pytest` | **Dev — added** | Test runner; the repo had no test tooling at all. |
 | `ruff` | **Dev — added** | Lint/format in one tool; configured by `modeloom/ruff.toml`; keeps a future multi-contributor OSS repo consistent. |
-| `pre-commit` | **Dev — added** | Runs the repo-root `.pre-commit-config.yaml` (file hygiene, Ruff lint/format, `uv.lock` sync on `pyproject.toml` changes, Commitizen `commit-msg` check). Setup: `uv run --project modeloom pre-commit install` **and** `... install --hook-type commit-msg` (or `make setup`). Common tasks are wrapped in the repo-root `Makefile` (`make help`). |
+| `pre-commit` | **Dev — added** | Runs the repo-root `.pre-commit-config.yaml` (file hygiene, Ruff lint/format, `uv.lock` sync on `pyproject.toml` changes, Commitizen `commit-msg` check). Setup: `uv run --project modeloom pre-commit install` **and** `... install --hook-type commit-msg` (or `task setup`). Common tasks are wrapped in the repo-root `Taskfile.yml` (`task --list`). |
 | `commitizen` | **Dev — added** | Local release automation (ADR-012): Conventional-Commits → SemVer bump + `CHANGELOG.md` generation, no CI. Config in repo-root `.cz.toml`; commit-message check runs as its `commit-msg` pre-commit hook. |
 
 ### Group 9 — Removed (deleted from `pyproject.toml`)

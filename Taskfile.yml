@@ -1,0 +1,131 @@
+# Modeloom — development & build shortcuts.
+# Run from the repo root. Every Python tool runs through the modeloom
+# project's locked environment (`uv run --project modeloom`), so a plain
+# `task <name>` is all a contributor needs after `task setup`.
+# Requires Task: https://taskfile.dev (works natively on Windows/macOS/Linux).
+#
+# Override vars on the CLI, e.g.:
+#   task check-commits RANGE=origin/main..HEAD
+#   task build-app FLET_PLATFORM=macos
+
+version: "3"
+
+vars:
+  PROJECT_DIR: modeloom
+  APP_ENTRY: "{{.PROJECT_DIR}}/main.py"
+  # Commit range checked by `task check-commits`
+  RANGE: HEAD~1..HEAD
+  # Desktop platform for `task build-app` (windows, macos, linux, web, ...)
+  FLET_PLATFORM: windows
+
+tasks:
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+    silent: true
+
+  # ---------------------------------------------------------------------------
+  # Development
+  # ---------------------------------------------------------------------------
+
+  setup:
+    desc: First-time setup — dependencies + git hooks
+    cmds:
+      - task: sync
+      - task: install-hooks
+
+  sync:
+    desc: Install/update the locked environment (incl. dev tools)
+    cmds:
+      - uv sync --project {{.PROJECT_DIR}}
+
+  install-hooks:
+    desc: Install pre-commit hooks, incl. the commit-msg validator
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} pre-commit install
+      - uv run --project {{.PROJECT_DIR}} pre-commit install --hook-type commit-msg
+
+  run:
+    desc: Run the app entrypoint
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} python {{.APP_ENTRY}}
+
+  lint:
+    desc: Ruff lint (check only, no fixes)
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} ruff check {{.PROJECT_DIR}}
+
+  format:
+    desc: Auto-fix lint and format with Ruff
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} ruff check --fix {{.PROJECT_DIR}}
+      - uv run --project {{.PROJECT_DIR}} ruff format {{.PROJECT_DIR}}
+
+  test:
+    desc: Run pytest scoped to the project
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} pytest {{.PROJECT_DIR}}
+
+  check:
+    desc: Quality gate — lint, then tests
+    cmds:
+      - task: lint
+      - task: test
+
+  hooks:
+    desc: Run every pre-commit hook against all files
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} pre-commit run --all-files
+
+  check-commits:
+    desc: Validate Conventional Commits in RANGE (default last commit)
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} cz check --rev-range {{.RANGE}}
+
+  # ---------------------------------------------------------------------------
+  # Building
+  # ---------------------------------------------------------------------------
+
+  build:
+    desc: Build sdist + wheel into modeloom/dist
+    cmds:
+      - uv build --project {{.PROJECT_DIR}}
+
+  build-app:
+    desc: Package the Flet desktop app (needs a Flet app + Flutter SDK)
+    dir: "{{.PROJECT_DIR}}"
+    cmds:
+      - uv run flet build {{.FLET_PLATFORM}}
+
+  clean:
+    desc: Remove build artifacts, egg-info, and tool caches
+    cmds:
+      - >-
+        uv run --project {{.PROJECT_DIR}} python -c
+        "import pathlib, shutil; [shutil.rmtree(p, ignore_errors=True) for p in map(pathlib.Path, ['{{.PROJECT_DIR}}/dist', '{{.PROJECT_DIR}}/build', '{{.PROJECT_DIR}}/modeloom.egg-info', 'dist', 'build', '.pytest_cache', '{{.PROJECT_DIR}}/.ruff_cache'])]"
+
+  # ---------------------------------------------------------------------------
+  # Releasing (Commitizen, no CI — see CONTRIBUTING.md → Releasing)
+  # ---------------------------------------------------------------------------
+
+  version:
+    desc: Show the current project version
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} cz version
+      - uv run --project {{.PROJECT_DIR}} cz version --project
+
+  changelog:
+    desc: Preview the unreleased changelog section
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} cz changelog --dry-run
+
+  release-dry:
+    desc: Preview next version + release notes (change nothing)
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} cz bump --dry-run --yes --changelog
+
+  release:
+    desc: Bump version, update CHANGELOG.md, commit + tag
+    cmds:
+      - uv run --project {{.PROJECT_DIR}} cz bump --changelog --yes
