@@ -20,7 +20,7 @@ Modeloom is a local-first, open-source [Flet](http://flet.dev/) application. Its
 
 ### Product constraints (all releases until revisited)
 
-- Solo/local use first; open-source audience of technical ML practitioners. No multi-user, no third-party cloud. Backend infrastructure is **self-hosted on the user's machine via Docker Compose** (Supabase for persistence/storage, Redis for background tasks) — data never leaves that machine. See AGENTS.md ADR-013.
+- Solo/local use first; open-source audience of technical ML practitioners. No multi-user, no third-party cloud. Backend infrastructure is **self-hosted on the user's machine via Docker Compose** (Postgres for persistence via Alembic/asyncpg/psycopg-binary, Redis for background tasks) — data never leaves that machine. See AGENTS.md ADR-014.
 - UI before engine: prove look, feel, and canvas interaction before real execution exists.
 - Beginner-friendliness comes from guidance (tooltips, readable graphs, starter templates), not from hiding depth.
 - Saying no, permanently until user revisits: guided step-by-step tours, beginner/expert mode toggle, nesting deeper than 2 levels, light theme.
@@ -84,7 +84,7 @@ Target dates are intentionally **TBD — user sets dates**. Sequence is by depen
 - Business value: Balanced depth (Studio deepest, supporting pages medium/light) is what makes screenshots and first sessions feel complete.
 - Dependencies: E1, E4 (template content seeds the story).
 - Acceptance: Stub content is mutually consistent (same project/dataset/model names across pages); navigation is persistent; no page is an empty placeholder.
-- Constraints: Execution data is stub/simulated in v0.1 (no training runs), but the persistence foundation is real: projects are saved/loaded through the self-hosted Supabase backend (ADR-013) so Home/Recents survive restarts; seeded demo content and real user projects are visibly distinguishable.
+- Constraints: Execution data is stub/simulated in v0.1 (no training runs), but the persistence foundation is real: projects are saved/loaded through the self-hosted Postgres backend (ADR-014) so Home/Recents survive restarts; seeded demo content and real user projects are visibly distinguishable.
 
 **E6 — A run that *feels* real (simulated)**
 - User story: As a practitioner, I press Run/Train and see believable states, progress, logs, and resulting run entries — so I can judge whether this workflow would work for me before the engine exists.
@@ -97,7 +97,7 @@ Target dates are intentionally **TBD — user sets dates**. Sequence is by depen
 - User story: As a practitioner working at speed, I right-click a node, an edge, empty canvas, or a row in any list and get the actions that make sense *there* — so the app rewards expertise instead of forcing me through toolbars and panels.
 - Business value: Context menus are the difference between a demo and a tool people live in; they also surface capabilities beginners would never discover in menus.
 - Dependencies: E2 (canvas targets), E5 (list/table targets).
-- Acceptance: Menus exist and are target-aware on — canvas background (add node, paste, zoom/fit, undo/redo), node (expand/open, duplicate, rename, view Python, run-from-here (simulated), enable/disable, delete), edge (delete, insert node on edge), port (disconnect all), and rows/cards on Home, Datasets, Experiments, Model Registry, and Deployments (open, rename, duplicate, delete, copy ID/path where sensible). Every menu action shows its keyboard shortcut if one exists; unavailable actions appear disabled with a reason, never silently missing.
+- Acceptance: Menus exist and are target-aware on — canvas background (add node, paste, zoom/fit, undo/redo), node (expand/open, duplicate, rename, view Python, run-from-here (simulated), enable/disable, delete), edge (delete), port (disconnect all), and rows/cards on Home, Datasets, Experiments, Model Registry, and Deployments (open, rename, duplicate, delete, copy ID/path where sensible). Every menu action shows its keyboard shortcut if one exists; unavailable actions appear disabled with a reason, never silently missing. (`insert node on edge` deferred to v0.1.1.)
 - Constraints: v0.1 actions perform their UI effect where it's cheap (delete/duplicate/rename in session) and simulate otherwise; menu content must exactly mirror toolbar/inspector actions — same labels, same shortcuts, no menu-only mystery features.
 
 **E8 — Analytics dashboard (flet-charts)**
@@ -111,7 +111,7 @@ Target dates are intentionally **TBD — user sets dates**. Sequence is by depen
 - User story: As a solo user, I install Modeloom lean, then open **Settings → Dependencies** and install just the framework packs I need (ML, DL, RL, Tuning, Versioning, Deploy) with visible progress — so I'm not downloading gigabytes for frameworks I'll never touch.
 - Business value: This is the open-source install story: tiny first download, honest disk usage, and a setup flow a beginner can complete without a terminal.
 - Dependencies: E5 (Settings host page). Pack definitions come from the grouped optional dependencies in `modeloom/pyproject.toml` (see AGENTS.md → Dependency Decisions).
-- Acceptance (v0.1 UI): The Dependencies page lists every pack with description, approx. size, installed/missing status, and Install/Upgrade/Remove actions with simulated progress + log output; Core (Flet/flet-charts/flet-code-editor/Celery/Redis client) is shown as always-installed and non-removable; Redis *server* (external prerequisite for background execution) is shown as a separate health-checked item with setup guidance, never disguised as a pip install. Real installation lands with real execution in v0.2.
+- Acceptance (v0.1 UI): The Dependencies page lists every pack with description, approx. size, installed/missing status, and Install/Upgrade/Remove actions with simulated progress + log output; Core (all always-installed Core deps from `pyproject.toml`: Flet stack, Celery, Redis client, `alembic`, `asyncpg`, `psycopg-binary`, `pydantic`, `python-dotenv`, `networkx`) is shown as always-installed and non-removable; Redis *server* and Postgres are shown as separate health-checked compose services (required for a healthy app — ADR-007), never disguised as pip installs. Real pack installation lands with real execution in v0.2.
 - Constraints: Only curated packs from the project's own dependency groups — no free-text "install any package" box in v1 (arbitrary installs are a security and support trap; revisit later with explicit warnings). Installing must never block or freeze the UI.
 
 **Exit criteria for v0.1:** A user who has never seen Modeloom can open a template, restyle/rearrange its pipeline, expand a node, change parameters, simulate a run, and find the resulting run — unaided.
@@ -129,7 +129,7 @@ Epics (outcome form; detailed stories at planning time):
 - **Saved model out:** As a user, a trained model lands in the Model Registry as a real local artifact I can reload.
 
 New in this release:
-- **Background execution (Celery + Redis):** Heavy work (training, evaluation, optimization trials, deployment builds) runs as background tasks, never in the UI. The app queues a run, the UI stays fully usable, and progress/logs stream back live; a run can be cancelled from Studio or Experiments. The user story: "I start training, keep editing my next pipeline, and get told when it's done." Requires a reachable Redis broker — the app detects and explains this instead of failing cryptically (see E9's health item; architecture in AGENTS.md ADR-007).
+- **Background execution (Celery + Redis):** Heavy work (training, evaluation, optimization trials, deployment builds) runs as background tasks, never in the UI. The app queues a run, the UI stays fully usable, and progress/logs stream back live; a run can be cancelled from Studio or Experiments. The user story: "I start training, keep editing my next pipeline, and get told when it's done." Redis (with Postgres) is part of the always-required compose stack — if it's down the app is unhealthy and guides `docker compose up` (E9 health; ADR-007).
 - **Real dependency installation:** Settings → Dependencies (E9) actually installs/upgrades/removes the curated packs, with streamed logs, so the ML pack needed here can be fetched from inside the app.
 
 Acceptance (release-level): The v0.1 scikit-learn starter, pointed at a user CSV, trains and registers a model with no code written by the user; re-running with different params produces a second, distinguishable run; closing/reopening the pipeline view mid-run loses neither the run nor its progress.
@@ -170,6 +170,7 @@ Acceptance: The TorchRL starter trains on a standard environment with live rewar
 
 ### Later / unsequenced (candidates, not commitments)
 
+- **Bring-your-own backend resources** — Settings (or a first-run onboarding flow) for connection URLs so users can point Modeloom at their own Postgres/Redis instead of only the bundled Compose stack. Out of scope for v0.1 (Compose remains the sole supported entrypoint); schedule after the default stack is proven.
 - **Author your own compound nodes** ("group into node") — the v2 delight deferred from v0.1.
 - **Time-series & sequence modelling** — the first of the future framework packs (user priority, ahead of GNN): sktime/arch/tsfel plus Hidden Markov Models via the project's own [hmmlearn fork](https://github.com/gopalparashar421/hmmlearn). Likely a template family + node set on the main canvas, sequenced after the big-three execution releases prove the model.
 - **Probability & Simulation — its own page** — Monte Carlo simulation and Bayesian modelling (PyMC + ArviZ) as a dedicated page alongside Studio/Experiments/etc., *not* nodes on the ML canvas: define distributions/priors, run simulations in background workers (numba-accelerated where custom kernels need it), explore posterior/scenario charts. Deliberately separate because the workflow (distributions, sampling, diagnostics) shares almost nothing with pipeline wiring.
