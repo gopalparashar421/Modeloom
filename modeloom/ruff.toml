@@ -1,0 +1,52 @@
+# Ruff configuration for Modeloom.
+# Docs: https://docs.astral.sh/ruff/configuration/
+# Keep this file next to pyproject.toml so Ruff discovers it for every
+# Python file in this project; the pre-commit hooks at the repo root use it too.
+
+target-version = "py314"
+line-length = 100
+respect-gitignore = true
+
+extend-exclude = [
+    ".venv",
+    "build",
+    "dist",
+    "*.egg-info",
+    "graft", # Trail index cache — generated, not source
+]
+
+[lint]
+select = [
+    "E",  # pycodestyle errors
+    "W",  # pycodestyle warnings
+    "F",  # Pyflakes
+    "I",  # isort
+    "N",  # pep8-naming
+    "UP", # pyupgrade — keep syntax modern for Python 3.14
+    "B",  # flake8-bugbear — likely bugs and design problems
+    "SIM", # flake8-simplify
+    "C4", # flake8-comprehensions
+    "PTH", # flake8-use-pathlib — pathlib over os.path in app/worker code
+    "RUF", # Ruff-specific rules
+]
+ignore = [
+    # Line length is enforced by the formatter; linting it too only
+    # produces noise on long strings/URLs/comments.
+    "E501",
+]
+
+[lint.per-file-ignores]
+# Re-exporting names from a package root is intentional.
+"__init__.py" = ["F401"]
+
+[lint.isort]
+# The application package (introduced with the first real code layout).
+known-first-party = ["modeloom"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+# Matches .gitattributes LF normalization — no CRLF/LF churn on Windows.
+line-ending = "lf"
+skip-magic-trailing-comma = false
+docstring-code-format = true
