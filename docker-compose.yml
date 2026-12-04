@@ -1,0 +1,56 @@
+# Modeloom local stack — Docker Compose is the primary entrypoint (ADR-001 / ADR-014).
+# Postgres + Redis + Flet web app. Optional repo-root `.env` for host ports.
+# In-stack URLs use Docker DNS (postgres, redis) — not 127.0.0.1.
+name: modeloom
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-modeloom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-modeloom}
+      POSTGRES_DB: ${POSTGRES_DB:-modeloom}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - modeloom_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-modeloom} -d ${POSTGRES_DB:-modeloom}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${MODELOOM_PORT:-8550}:8550"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Always Docker DNS inside the stack — do not inherit a host DATABASE_URL
+      # (e.g. 127.0.0.1:5433 from local pytest).
+      DATABASE_URL: postgresql://${POSTGRES_USER:-modeloom}:${POSTGRES_PASSWORD:-modeloom}@postgres:5432/${POSTGRES_DB:-modeloom}
+      REDIS_URL: redis://redis:6379/0
+      MODELOOM_SEED_ON_START: ${MODELOOM_SEED_ON_START:-1}
+      FLET_FORCE_WEB_SERVER: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  modeloom_pgdata:
