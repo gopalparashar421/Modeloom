@@ -1,7 +1,7 @@
-"""Hand-written View Python snippets keyed by template + graph level (Plan 004).
+"""Hand-written View Python snippets keyed by template + graph level.
 
-Plan 005 Tasks 2-5 may replace these with richer per-template content; the
-lookup contract stays the same.
+Lookup contract consumed by the inspector (Plan 004); content authored in
+Plan 005 Tasks 2-5 to match each starter's graph levels.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ _SNIPPETS: dict[tuple[str, str], str] = {
         "tmpl-sklearn-iris",
         "Pipeline",
     ): """\
-# sklearn starter - pipeline level (v0.1 preview; not executed)
+# sklearn starter — pipeline level (v0.1 preview; not executed)
 from sklearn.datasets import load_iris
 from sklearn.preprocessing import StandardScaler
 from sklearn.ensemble import RandomForestClassifier
@@ -29,7 +29,7 @@ joblib.dump(model, "artifacts/model.joblib")
         "tmpl-sklearn-iris",
         "Train",
     ): """\
-# sklearn starter - expanded Train (fit step)
+# sklearn starter — expanded Train (fit_estimator step)
 from sklearn.ensemble import RandomForestClassifier
 
 model = RandomForestClassifier(n_estimators=100, random_state=42)
@@ -39,7 +39,7 @@ model.fit(X_train, y_train)
         "tmpl-torch-mnist",
         "Pipeline",
     ): """\
-# PyTorch starter - pipeline level (v0.1 preview; not executed)
+# PyTorch starter — pipeline level (v0.1 preview; not executed)
 import torch
 from torchvision import datasets, transforms
 
@@ -50,15 +50,15 @@ model = torch.nn.Sequential(
     torch.nn.ReLU(),
     torch.nn.Linear(128, 10),
 )
-# see Train level for the epoch loop
+# see Train level for the epoch loop (DD-004 one-iteration schematic)
 """,
     (
         "tmpl-torch-mnist",
         "Train",
     ): """\
-# PyTorch starter - expanded Train (one-iteration schematic; epochs wrap this)
+# PyTorch starter — expanded Train (one-iteration DAG; epochs wrap this)
 for epoch in range(epochs):
-    for batch in dataloader:
+    for batch, target in dataloader:
         optimizer.zero_grad()
         pred = model(batch)
         loss = criterion(pred, target)
@@ -69,7 +69,7 @@ for epoch in range(epochs):
         "tmpl-torchrl-cartpole",
         "Pipeline",
     ): """\
-# TorchRL starter - pipeline level (v0.1 preview; not executed)
+# TorchRL starter — pipeline level (v0.1 preview; not executed)
 import gymnasium as gym
 
 env = gym.make("CartPole-v1")
@@ -79,7 +79,7 @@ env = gym.make("CartPole-v1")
         "tmpl-torchrl-cartpole",
         "Agent",
     ): """\
-# TorchRL starter - expanded Agent (one episode step; loop_boundary=episode)
+# TorchRL starter — expanded Agent (one episode step; loop_boundary=episode)
 obs, info = env.reset()
 # for each episode:
 #   act = policy(obs)
@@ -99,7 +99,7 @@ def preview_python(
     """Return snippet for ``template_id``.
 
     ``at_root=True`` selects the pipeline-level snippet regardless of the
-    display name of the root graph (e.g. "sklearn - Iris").
+    display name of the root graph (e.g. "sklearn — Iris").
     """
     level_key = "Pipeline" if at_root else level
     key = (template_id, level_key)
@@ -107,7 +107,7 @@ def preview_python(
         return _SNIPPETS[key]
     pipe = (template_id, "Pipeline")
     if pipe in _SNIPPETS and level_key != "Pipeline":
-        # Unknown inner name on a known template - fall back to pipeline text.
+        # Unknown inner name on a known template — fall back to pipeline text.
         return _SNIPPETS[pipe]
     return (
         f"# Python preview not available for template={template_id!r} level={level!r}\n"

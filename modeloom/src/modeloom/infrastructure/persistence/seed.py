@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from modeloom.domain.graph import GraphDocument
 from modeloom.domain.runs import RunStatus
-from modeloom.domain.template_skeletons import build_sklearn_skeleton
+from modeloom.domain.templates.builders import build_sklearn_template
 from modeloom.infrastructure.persistence.models import (
     DatasetRecord,
     ModelRecord,
@@ -23,7 +23,7 @@ DEMO_DEPLOYMENT_ID = "deploy-demo-local"
 
 
 def _demo_graph() -> GraphDocument:
-    g = build_sklearn_skeleton()
+    g = build_sklearn_template()
     g.id = "graph-demo-iris"
     g.name = "Iris Classifier"
     return g
