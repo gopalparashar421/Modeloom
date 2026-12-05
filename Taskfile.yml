@@ -57,9 +57,9 @@ tasks:
       - docker compose up --build
 
   compose-dev:
-    desc: Compose with bind mounts + PollingObserver Flet hot-reload (debug logs)
+    desc: Compose with flet debug linux (Flutter DevTools) + bind mounts
     cmds:
-      - docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+      - docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
   compose-logs:
     desc: Tail app container logs

@@ -1,16 +1,33 @@
-# Development overlay — bind mounts + PollingObserver hot-reload + verbose Flet logs.
+# Development overlay — flet debug (Flutter DevTools) + bind mounts.
 # Usage (from repo root):
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 #
-# Docker Desktop does not forward inotify into Linux containers, so we force
-# watchdog.PollingObserver inside docker/frontend_dev.py.
+# Default MODELOOM_FLET_MODE=debug runs `flet debug linux` under Xvfb so you can
+# open Flutter DevTools (element / widget tree) via the published DevTools port.
+# Set MODELOOM_FLET_MODE=run to restore PollingObserver `flet run --web` hot-reload.
 
 services:
   app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    ports:
+      - "${MODELOOM_PORT:-8550}:${MODELOOM_PORT:-8550}"
+      # Host-reachable Flutter DevTools (socat → container-local DDS)
+      - "${MODELOOM_DEVTOOLS_PORT:-9100}:${MODELOOM_DEVTOOLS_PORT:-9100}"
     environment:
       FLET_FORCE_WEB_SERVER: "true"
       FLET_LOG_LEVEL: ${FLET_LOG_LEVEL:-info}
       PYTHONUNBUFFERED: "1"
+      # Default `run` = healthy flet run --web. `debug` = flet debug linux
+      # (Flutter DevTools) — currently fails packaging (serious_python main.dart).
+      MODELOOM_FLET_MODE: ${MODELOOM_FLET_MODE:-run}
+      MODELOOM_DDS_PORT: ${MODELOOM_DDS_PORT:-8182}
+      MODELOOM_VM_SERVICE_PORT: ${MODELOOM_VM_SERVICE_PORT:-8181}
+      MODELOOM_DEVTOOLS_PORT: ${MODELOOM_DEVTOOLS_PORT:-9100}
+      # Persist Flutter SDK under /root/flutter across restarts (named volume).
+      HOME: /root
     volumes:
       # Live-edit presentation / application / domain without image rebuild
       - ./modeloom/src:/app/src
@@ -19,4 +36,12 @@ services:
       - ./modeloom/alembic.ini:/app/alembic.ini
       - ./docker/frontend_dev.py:/frontend_dev.py:ro
       - ./docker/entrypoint_dev.sh:/entrypoint_dev.sh:ro
-    entrypoint: ["/bin/sh", "/entrypoint_dev.sh"]
+      # Cache Flutter SDK + flet debug build artifacts
+      - modeloom_flutter_sdk:/root/flutter
+      - modeloom_flet_debug_build:/app/build
+    # Flutter desktop embeds need a bit more shared memory under Xvfb.
+    shm_size: "256mb"
+
+volumes:
+  modeloom_flutter_sdk:
+  modeloom_flet_debug_build:
