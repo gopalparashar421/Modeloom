@@ -6,6 +6,7 @@ import flet as ft
 
 from modeloom.application.backend_health import BackendHealth, BackendStatus
 from modeloom.presentation.routes import ROUTE_LABELS, AppRoute
+from modeloom.presentation.studio.page import build_studio_page
 from modeloom.presentation.theme import Tokens
 
 
@@ -25,13 +26,19 @@ def _placeholder(title: str) -> ft.Control:
     )
 
 
+def _page_for(route: AppRoute) -> ft.Control:
+    if route is AppRoute.STUDIO:
+        return build_studio_page()
+    return _placeholder(ROUTE_LABELS[route])
+
+
 def build_shell(page: ft.Page, health: BackendHealth) -> None:
     page.title = "Modeloom"
     page.theme_mode = ft.ThemeMode.DARK
     page.bgcolor = Tokens.bg
     page.padding = 0
 
-    content_host = ft.Container(expand=True, content=_placeholder(ROUTE_LABELS[AppRoute.HOME]))
+    content_host = ft.Container(expand=True, content=_page_for(AppRoute.HOME))
     banner = ft.Container(
         bgcolor=Tokens.surface,
         padding=Tokens.space_sm,
@@ -54,7 +61,7 @@ def build_shell(page: ft.Page, health: BackendHealth) -> None:
 
     def go(route: AppRoute) -> None:
         page.route = route.value
-        content_host.content = _placeholder(ROUTE_LABELS[route])
+        content_host.content = _page_for(route)
         content_host.update()
         page.update()
 
@@ -87,7 +94,7 @@ def build_shell(page: ft.Page, health: BackendHealth) -> None:
             if page.route == candidate.value:
                 route = candidate
                 break
-        content_host.content = _placeholder(ROUTE_LABELS[route])
+        content_host.content = _page_for(route)
         content_host.update()
 
     page.on_route_change = on_route_change
@@ -108,4 +115,5 @@ def build_shell(page: ft.Page, health: BackendHealth) -> None:
     )
     paint_banner()
     if not page.route or page.route == "/":
-        page.push_route(AppRoute.HOME.value)
+        # sync helper — push_route is async and must not be called bare from main()
+        page.navigate(AppRoute.HOME.value)
