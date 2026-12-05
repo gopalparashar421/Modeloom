@@ -17,6 +17,9 @@ class PortType(StrEnum):
     FEATURES = "features"
     MODEL = "model"
     METRICS = "metrics"
+    TENSOR = "tensor"
+    ENV = "env"
+    TRANSITION = "transition"
     ANY = "any"
 
 
@@ -87,9 +90,14 @@ class GraphDocument(BaseModel):
         return 1 + max((sg.depth() for sg in self.subgraphs.values()), default=0)
 
     def validate(self) -> None:
-        """Raise GraphValidationError if depth or edge rules fail."""
+        """Raise GraphValidationError if depth, cycle, or edge rules fail."""
         if self.depth() > 2:
             raise GraphValidationError("graph depth exceeds maximum of 2")
+        # Lazy import avoids cycle with graph_analysis → GraphDocument.
+        from modeloom.domain.graph_analysis import graph_has_cycle
+
+        if graph_has_cycle(self):
+            raise GraphValidationError("graph contains a cycle")
         for edge in self.edges:
             _assert_edge_ports(self, edge)
         for sg in self.subgraphs.values():
@@ -133,6 +141,11 @@ def connect(
     )
     _assert_edge_ports(graph, edge)
     graph.edges.append(edge)
+    from modeloom.domain.graph_analysis import graph_has_cycle
+
+    if graph_has_cycle(graph):
+        graph.edges.pop()
+        raise GraphValidationError("graph contains a cycle")
     return edge
 
 

@@ -1,25 +1,58 @@
-"""Dependency pack definitions — mirror pyproject optional-dependencies 1:1."""
+"""Dependency pack definitions for Settings → Dependencies (ADR-011).
+
+``PACK_DEFINITIONS`` holds UI metadata (title, description, size estimates).
+Extra *names* must stay 1:1 with ``[project.optional-dependencies]`` in
+``modeloom/pyproject.toml`` — verified via ``tomllib`` (see tests).
+
+Core requirement names are read from ``[project].dependencies`` the same way so
+the installer/health surfaces cannot drift from the lock source.
+"""
 
 from __future__ import annotations
 
+import re
+import tomllib
+from functools import lru_cache
+from pathlib import Path
+
 from pydantic import BaseModel, Field
 
-# Keep in sync with modeloom/pyproject.toml [project] dependencies (Core).
-CORE_PACKAGE_NAMES: tuple[str, ...] = (
-    "flet",
-    "flet-charts",
-    "flet-code-editor",
-    "flet-web",
-    "celery",
-    "redis",
-    "pydantic",
-    "python-dotenv",
-    "networkx",
-    "alembic",
-    "asyncpg",
-    "psycopg-binary",
-    "sqlmodel",
-)
+_REQ_NAME = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
+
+
+def pyproject_toml_path() -> Path:
+    # domain/packs.py → modeloom/src/modeloom/domain → modeloom/
+    return Path(__file__).resolve().parents[3] / "pyproject.toml"
+
+
+def _requirement_name(spec: str) -> str:
+    """Strip markers/extras/version from a PEP 508 requirement string."""
+    head = spec.split(";", 1)[0].strip()
+    match = _REQ_NAME.match(head)
+    if not match:
+        raise ValueError(f"unparseable requirement: {spec!r}")
+    return match.group(1).lower().replace("_", "-")
+
+
+@lru_cache(maxsize=1)
+def _load_pyproject() -> dict:
+    path = pyproject_toml_path()
+    with path.open("rb") as fh:
+        return tomllib.load(fh)
+
+
+def optional_dependency_extra_names() -> frozenset[str]:
+    """Extra names declared in pyproject.toml optional-dependencies."""
+    data = _load_pyproject()
+    extras = data["project"]["optional-dependencies"]
+    return frozenset(extras.keys())
+
+
+def core_requirement_names() -> tuple[str, ...]:
+    """Normalized direct Core dependency names from pyproject.toml."""
+    data = _load_pyproject()
+    names = [_requirement_name(spec) for spec in data["project"]["dependencies"]]
+    return tuple(sorted(set(names)))
 
 
 class PackDefinition(BaseModel):
@@ -110,3 +143,10 @@ PACK_DEFINITIONS: dict[str, PackDefinition] = {
 
 def pack_extra_names() -> list[str]:
     return sorted(PACK_DEFINITIONS.keys())
+
+
+# Lazy tuple so import stays cheap; resolved on first attribute access via helper.
+def __getattr__(name: str) -> object:
+    if name == "CORE_PACKAGE_NAMES":
+        return core_requirement_names()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
