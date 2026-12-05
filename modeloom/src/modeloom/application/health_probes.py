@@ -5,30 +5,23 @@ from __future__ import annotations
 import logging
 import os
 
+import psycopg
+
 from modeloom.application.backend_health import BackendHealth
+from modeloom.infrastructure.persistence.db_urls import asyncpg_dsn
 
 logger = logging.getLogger("modeloom.health")
 
 
 def probe_postgres() -> bool:
+    """Sync probe via psycopg — safe to call from Flet's running asyncio loop."""
     dsn = os.environ.get("DATABASE_URL", "").strip()
     if not dsn:
         return False
     try:
-        import asyncio
-
-        import asyncpg
-
-        from modeloom.infrastructure.persistence.db_urls import asyncpg_dsn
-
-        async def _ping() -> None:
-            conn = await asyncpg.connect(dsn=asyncpg_dsn(dsn), timeout=3)
-            try:
-                await conn.execute("SELECT 1")
-            finally:
-                await conn.close()
-
-        asyncio.run(_ping())
+        # asyncpg_dsn normalizes to postgresql:// which psycopg accepts.
+        with psycopg.connect(asyncpg_dsn(dsn), connect_timeout=3) as conn:
+            conn.execute("SELECT 1")
         return True
     except Exception:
         logger.debug("Postgres probe failed", exc_info=True)
