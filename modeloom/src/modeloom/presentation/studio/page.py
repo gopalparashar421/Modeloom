@@ -12,7 +12,7 @@ from modeloom.domain.template_skeletons import SKLEARN_SKELETON
 from modeloom.infrastructure.persistence.seed import DEMO_PROJECT_ID
 from modeloom.presentation.inspector.panel import InspectorPanel
 from modeloom.presentation.studio.canvas_viewport import CanvasViewport
-from modeloom.presentation.studio.library import filter_catalog
+from modeloom.presentation.studio.library import filter_catalog, group_catalog_by_category
 from modeloom.presentation.theme import Tokens
 
 
@@ -66,20 +66,40 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
 
     def refresh_library(_e: ft.ControlEvent | None = None) -> None:
         hits = filter_catalog(NODE_CATALOG, search.value or "")
+        groups = group_catalog_by_category(hits)
         library_list.controls = [
-            ft.ListTile(
-                title=ft.Text(n.title, color=Tokens.text, size=13),
-                subtitle=ft.Text(n.category, color=Tokens.text_muted, size=11),
+            ft.ExpansionTile(
+                title=ft.Text(
+                    f"{category} ({len(nodes)})",
+                    color=Tokens.text,
+                    size=13,
+                    weight=ft.FontWeight.W_600,
+                ),
                 dense=True,
-                on_click=lambda _ev, tid=n.type_id: add_from_library(tid),
+                expanded=True,
+                maintain_state=True,
+                collapsed_text_color=Tokens.text,
+                text_color=Tokens.text,
+                icon_color=Tokens.text_muted,
+                collapsed_icon_color=Tokens.text_muted,
+                bgcolor=Tokens.surface,
+                collapsed_bgcolor=Tokens.surface,
+                controls=[
+                    ft.ListTile(
+                        title=ft.Text(n.title, color=Tokens.text, size=13),
+                        dense=True,
+                        on_click=lambda _ev, tid=n.type_id: add_from_library(tid),
+                    )
+                    for n in nodes
+                ],
             )
-            for n in hits
+            for category, nodes in groups
         ]
         with contextlib.suppress(RuntimeError):
             library_list.update()
 
     def add_from_library(type_id: str) -> None:
-        studio.add_node_from_catalog(type_id, x=200.0, y=200.0)
+        studio.add_node_from_catalog(type_id)
         viewport.rebuild()
         on_session_changed()
 

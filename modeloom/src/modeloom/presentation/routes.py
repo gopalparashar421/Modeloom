@@ -24,3 +24,12 @@ ROUTE_LABELS: dict[AppRoute, str] = {
     AppRoute.DEPLOYMENTS: "Deployments",
     AppRoute.SETTINGS: "Settings",
 }
+
+
+def resolve_app_route(path: str) -> AppRoute:
+    """Map a browser path to an AppRoute; unknown paths → HOME."""
+    normalized = (path or "").strip() or "/"
+    for route in AppRoute:
+        if normalized == route.value:
+            return route
+    return AppRoute.HOME

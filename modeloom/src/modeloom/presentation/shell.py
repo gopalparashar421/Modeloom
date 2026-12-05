@@ -1,13 +1,29 @@
-"""App shell: nav, routing, backend banner, placeholder pages."""
+"""App shell: nav, routing, health icon, menu stubs, page host."""
 
 from __future__ import annotations
 
+import contextlib
+
 import flet as ft
 
-from modeloom.application.backend_health import BackendHealth, BackendStatus
-from modeloom.presentation.routes import ROUTE_LABELS, AppRoute
+from modeloom.application.backend_health import BackendHealth
+from modeloom.presentation.health_chrome import health_icon_view
+from modeloom.presentation.menu_stubs import MENU_STUBS
+from modeloom.presentation.routes import ROUTE_LABELS, AppRoute, resolve_app_route
 from modeloom.presentation.studio.page import build_studio_page
 from modeloom.presentation.theme import Tokens
+
+_COLOR_BY_KEY = {
+    "ok": Tokens.ok,
+    "warn": Tokens.warn,
+    "danger": Tokens.danger,
+}
+
+_ICON_BY_NAME = {
+    "CHECK_CIRCLE": ft.Icons.CHECK_CIRCLE,
+    "HOURGLASS_EMPTY": ft.Icons.HOURGLASS_EMPTY,
+    "ERROR": ft.Icons.ERROR,
+}
 
 
 def _placeholder(title: str) -> ft.Control:
@@ -32,6 +48,25 @@ def _page_for(route: AppRoute) -> ft.Control:
     return _placeholder(ROUTE_LABELS[route])
 
 
+def _build_menu_bar() -> ft.Control:
+    buttons: list[ft.Control] = []
+    for menu in MENU_STUBS:
+        buttons.append(
+            ft.PopupMenuButton(
+                content=ft.Text(menu.label, color=Tokens.text, size=13),
+                items=[
+                    ft.PopupMenuItem(
+                        content=item.label,
+                        disabled=item.disabled,
+                    )
+                    for item in menu.items
+                ],
+                menu_position=ft.PopupMenuPosition.UNDER,
+            )
+        )
+    return ft.Row(spacing=4, controls=buttons)
+
+
 def build_shell(page: ft.Page, health: BackendHealth) -> None:
     page.title = "Modeloom"
     page.theme_mode = ft.ThemeMode.DARK
@@ -39,31 +74,40 @@ def build_shell(page: ft.Page, health: BackendHealth) -> None:
     page.padding = 0
 
     content_host = ft.Container(expand=True, content=_page_for(AppRoute.HOME))
+    health_icon = ft.Icon(
+        ft.Icons.HOURGLASS_EMPTY,
+        color=Tokens.warn,
+        size=18,
+        tooltip="Checking backend…",
+    )
     banner = ft.Container(
         bgcolor=Tokens.surface,
-        padding=Tokens.space_sm,
+        padding=ft.Padding.symmetric(horizontal=Tokens.space_sm, vertical=4),
         border=ft.Border.only(bottom=ft.BorderSide(1, Tokens.border)),
-        content=ft.Text("", color=Tokens.text_muted, size=12),
+        content=ft.Row(
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                _build_menu_bar(),
+                ft.Container(
+                    content=health_icon,
+                    padding=ft.Padding.symmetric(horizontal=Tokens.space_sm, vertical=4),
+                ),
+            ],
+        ),
     )
 
-    def paint_banner() -> None:
-        color = {
-            BackendStatus.READY: Tokens.ok,
-            BackendStatus.STARTING: Tokens.warn,
-            BackendStatus.UNHEALTHY: Tokens.danger,
-        }[health.status]
-        banner.content = ft.Text(
-            f"Backend: {health.status.value} — {health.detail}",
-            color=color,
-            size=12,
-        )
-        banner.update()
+    def paint_health() -> None:
+        view = health_icon_view(health.status, detail=health.detail)
+        health_icon.icon = _ICON_BY_NAME[view.icon_name]
+        health_icon.color = _COLOR_BY_KEY[view.color_key]
+        health_icon.tooltip = view.tooltip
+        with contextlib.suppress(RuntimeError):
+            health_icon.update()
 
     def go(route: AppRoute) -> None:
-        page.route = route.value
-        content_host.content = _page_for(route)
-        content_host.update()
-        page.update()
+        # Option A: push browser history — do not assign read-only page.route.
+        page.navigate(route.value)
 
     nav_items = [
         ft.TextButton(
@@ -89,11 +133,7 @@ def build_shell(page: ft.Page, health: BackendHealth) -> None:
     )
 
     def on_route_change(_e: ft.RouteChangeEvent) -> None:
-        route = AppRoute.HOME
-        for candidate in AppRoute:
-            if page.route == candidate.value:
-                route = candidate
-                break
+        route = resolve_app_route(page.route)
         content_host.content = _page_for(route)
         content_host.update()
 
@@ -113,7 +153,8 @@ def build_shell(page: ft.Page, health: BackendHealth) -> None:
             ],
         )
     )
-    paint_banner()
+    paint_health()
     if not page.route or page.route == "/":
-        # sync helper — push_route is async and must not be called bare from main()
         page.navigate(AppRoute.HOME.value)
+    else:
+        content_host.content = _page_for(resolve_app_route(page.route))

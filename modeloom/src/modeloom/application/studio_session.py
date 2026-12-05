@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 
+from modeloom.application.node_placement import next_node_position
 from modeloom.domain.catalog import NODE_CATALOG, NodeTypeDef
 from modeloom.domain.graph import (
     GraphDocument,
@@ -179,14 +180,18 @@ class StudioSession:
         self,
         type_id: str,
         *,
-        x: float,
-        y: float,
+        x: float | None = None,
+        y: float | None = None,
         catalog: dict[str, NodeTypeDef] | None = None,
     ) -> GraphNode:
         defs = catalog if catalog is not None else NODE_CATALOG
         if type_id not in defs:
             raise StudioSessionError(f"unknown catalog type {type_id}")
         typedef = defs[type_id]
+        if x is None or y is None:
+            auto_x, auto_y = next_node_position(list(self.current_graph.nodes.values()))
+            x = auto_x if x is None else x
+            y = auto_y if y is None else y
         self._push_undo()
         node_id = f"{type_id}-{uuid.uuid4().hex[:8]}"
         node = self.current_graph.add_node(
