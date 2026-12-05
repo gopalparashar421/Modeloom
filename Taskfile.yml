@@ -51,6 +51,21 @@ tasks:
     cmds:
       - uv run --project {{.PROJECT_DIR}} python {{.APP_ENTRY}}
 
+  compose-up:
+    desc: Build and start the compose stack (prod-style app entrypoint)
+    cmds:
+      - docker compose up --build
+
+  compose-dev:
+    desc: Compose with bind mounts + PollingObserver Flet hot-reload (debug logs)
+    cmds:
+      - docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+
+  compose-logs:
+    desc: Tail app container logs
+    cmds:
+      - docker compose logs -f app
+
   lint:
     desc: Ruff lint (check only, no fixes)
     cmds:

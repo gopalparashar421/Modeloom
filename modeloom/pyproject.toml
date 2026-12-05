@@ -14,9 +14,13 @@ dependencies = [
     "celery>=5.6.3",
     "flet>=1.1.4",
     "flet-charts>=1.1.4",
+    "flet-cli>=1.1.4",
     "flet-code-editor>=1.1.4",
     "flet-web>=1.1.4",
     "networkx>=3.4",
+    # flet-web → fastapi 0.165 still calls get_logger(name, version, provider);
+    # otel-api 1.46 made those kwargs-only and 500s every HTTP request.
+    "opentelemetry-api>=1.45,<1.46",
     "psycopg[binary]>=3.2.0",
     "pydantic>=2.10.0",
     "python-dotenv>=1.0.0",

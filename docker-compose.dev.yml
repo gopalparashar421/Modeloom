@@ -1,0 +1,22 @@
+# Development overlay — bind mounts + PollingObserver hot-reload + verbose Flet logs.
+# Usage (from repo root):
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#
+# Docker Desktop does not forward inotify into Linux containers, so we force
+# watchdog.PollingObserver inside docker/frontend_dev.py.
+
+services:
+  app:
+    environment:
+      FLET_FORCE_WEB_SERVER: "true"
+      FLET_LOG_LEVEL: ${FLET_LOG_LEVEL:-info}
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      # Live-edit presentation / application / domain without image rebuild
+      - ./modeloom/src:/app/src
+      - ./modeloom/main.py:/app/main.py
+      - ./modeloom/alembic:/app/alembic
+      - ./modeloom/alembic.ini:/app/alembic.ini
+      - ./docker/frontend_dev.py:/frontend_dev.py:ro
+      - ./docker/entrypoint_dev.sh:/entrypoint_dev.sh:ro
+    entrypoint: ["/bin/sh", "/entrypoint_dev.sh"]

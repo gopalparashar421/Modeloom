@@ -25,7 +25,7 @@ cp .env.example .env   # optional
 docker compose up --build
 ```
 
-Then open `http://localhost:8550/modeloom`. The app entrypoint applies Alembic migrations (and idempotent demo seed) on start. Port clashes: edit `.env` — see [docker/README.md](docker/README.md).
+Then open `http://localhost:8550`. The app entrypoint applies Alembic migrations (and idempotent demo seed) on start. Port clashes: edit `.env` — see [docker/README.md](docker/README.md).
 
 Dev (package tests / shell without full stack):
 

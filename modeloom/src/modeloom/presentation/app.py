@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 
 import flet as ft
 from dotenv import load_dotenv
@@ -17,7 +18,8 @@ logger = logging.getLogger("modeloom")
 
 def main(page: ft.Page) -> None:
     load_dotenv()
-    configure_logging()
+    debug = os.getenv("FLET_LOG_LEVEL", "INFO").strip().upper() == "DEBUG"
+    configure_logging(debug=debug)
     health = BackendHealth()
     try:
         refresh_backend_health(health)
@@ -31,4 +33,5 @@ def main(page: ft.Page) -> None:
 
 def run(*, web: bool = True) -> None:
     view = ft.AppView.WEB_BROWSER if web else ft.AppView.FLET_APP
-    ft.run(main, view=view, name="modeloom")
+    # Empty name → app at / (name="modeloom" would 404 / with FastAPI detail:Not Found)
+    ft.run(main, view=view)

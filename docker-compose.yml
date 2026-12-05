@@ -35,7 +35,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "${MODELOOM_PORT:-8550}:8550"
+      - "${MODELOOM_PORT:-8550}:${MODELOOM_PORT:-8550}"
     env_file:
       - path: .env
         required: false
@@ -44,8 +44,11 @@ services:
       # (e.g. 127.0.0.1:5433 from local pytest).
       DATABASE_URL: postgresql://${POSTGRES_USER:-modeloom}:${POSTGRES_PASSWORD:-modeloom}@postgres:5432/${POSTGRES_DB:-modeloom}
       REDIS_URL: redis://redis:6379/0
+      MODELOOM_PORT: ${MODELOOM_PORT:-8550}
       MODELOOM_SEED_ON_START: ${MODELOOM_SEED_ON_START:-1}
       FLET_FORCE_WEB_SERVER: "true"
+      FLET_LOG_LEVEL: ${FLET_LOG_LEVEL:-INFO}
+      PYTHONUNBUFFERED: "1"
     depends_on:
       postgres:
         condition: service_healthy
