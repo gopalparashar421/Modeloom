@@ -1,4 +1,4 @@
-"""001 — Create projects table (SQLModel).
+"""Projects — durable project metadata (no graph JSON; graphs live on pipelines).
 
 Revision ID: 001_projects
 Revises:
@@ -9,18 +9,33 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import sqlalchemy as sa
+from alembic_helpers import ensure_index, table_exists
+
 from alembic import op
-from modeloom.infrastructure.persistence.schema import Project
 
 revision: str = "001_projects"
-down_revision: str | Sequence[str] | None = None
+down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    Project.__table__.create(bind=op.get_bind(), checkfirst=True)
+    if not table_exists("projects"):
+        op.create_table(
+            "projects",
+            sa.Column("id", sa.Text(), primary_key=True, nullable=False),
+            sa.Column("name", sa.Text(), nullable=False),
+            sa.Column("is_demo", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.text("now()"),
+            ),
+        )
+    ensure_index("ix_projects_is_demo", "projects", ["is_demo"])
 
 
 def downgrade() -> None:
-    Project.__table__.drop(bind=op.get_bind(), checkfirst=True)
+    op.drop_table("projects", if_exists=True)

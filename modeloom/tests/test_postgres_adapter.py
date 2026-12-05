@@ -11,33 +11,39 @@ from modeloom.domain.graph import GraphDocument
 from modeloom.infrastructure.persistence.models import ProjectRecord
 from modeloom.infrastructure.persistence.postgres_adapter import (
     PostgresPersistence,
+    pipeline_params,
     project_from_row,
+    project_meta_params,
     project_to_params,
 )
 
 
-def test_project_row_round_trip_mapping() -> None:
+def test_project_pipeline_param_mapping() -> None:
     project = ProjectRecord(
         id="proj-1",
         name="Demo",
         is_demo=True,
         graph=GraphDocument(id="g1", name="Pipeline"),
     )
-    params = project_to_params(project)
-    assert params[0] == "proj-1"
-    assert params[1] == "Demo"
-    assert params[2] is True
-    graph_payload = params[3]
-    assert isinstance(graph_payload, str)
+    assert project_meta_params(project) == ("proj-1", "Demo", True)
+    pipe_id, proj_id, pipe_name, graph_payload = pipeline_params(project)
+    assert pipe_id == "g1"
+    assert proj_id == "proj-1"
+    assert pipe_name == "Pipeline"
     assert json.loads(graph_payload)["id"] == "g1"
 
-    row = {
-        "id": params[0],
-        "name": params[1],
-        "is_demo": params[2],
-        "graph": json.loads(graph_payload),
-    }
-    restored = project_from_row(row)
+    # Compat helper still exposes meta + graph JSON for older call sites.
+    params = project_to_params(project)
+    assert params[:3] == ("proj-1", "Demo", True)
+
+    restored = project_from_row(
+        {
+            "id": "proj-1",
+            "name": "Demo",
+            "is_demo": True,
+            "graph": json.loads(graph_payload),
+        }
+    )
     assert restored == project
 
 

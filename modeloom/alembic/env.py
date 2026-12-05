@@ -1,22 +1,34 @@
 """Alembic environment — sync psycopg via sqlalchemy URL (ADR-014).
 
-Migrations are hand-written and numbered (001_*, 002_*, …).
+Migrations are hand-written and numbered (001_*, 002_*, …) with explicit
+`op.create_table` + `table_exists` helpers.
 Do **not** use `alembic revision --autogenerate`.
-Schema source of truth: SQLModel tables in
-`modeloom.infrastructure.persistence.schema`.
+ORM source of truth: SQLModel tables in
+`modeloom.infrastructure.persistence.schema` (graphs on pipelines only).
+
+Shared helpers live next to this file (`alembic_helpers.py`); version scripts
+import them as ``from alembic_helpers import …`` after this module puts the
+script directory on ``sys.path``.
 """
 
 from __future__ import annotations
 
+import sys
 from logging.config import fileConfig
+from pathlib import Path
 
 from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
 from alembic import context
 
+# Version scripts: `from alembic_helpers import table_exists, ensure_index`
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
 # Ensure table models are registered on metadata.
-from modeloom.infrastructure.persistence import schema as _schema  # noqa: F401
+from modeloom.infrastructure.persistence import schema as _schema  # noqa: E402, F401
 
 config = context.config
 

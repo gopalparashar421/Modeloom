@@ -1,4 +1,8 @@
-"""Postgres-backed persistence via asyncpg (ADR-014). Sync port facade for app/seed."""
+"""Postgres-backed persistence via asyncpg (ADR-014). Sync port facade for app/seed.
+
+Graph JSON is stored on **pipelines** (canonical home). ``ProjectRecord.graph`` is
+the DTO projection of the project's primary pipeline row.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +13,7 @@ from typing import Any
 
 import asyncpg
 
+from modeloom.domain.graph import GraphDocument
 from modeloom.infrastructure.persistence.db_urls import asyncpg_dsn
 from modeloom.infrastructure.persistence.models import (
     DatasetRecord,
@@ -18,18 +23,30 @@ from modeloom.infrastructure.persistence.models import (
 )
 
 
-def project_to_params(project: ProjectRecord) -> tuple[str, str, bool, str]:
+def default_pipeline_id(project_id: str) -> str:
+    """Stable primary pipeline id when the graph document has no id yet."""
+    return f"{project_id}:main"
+
+
+def project_meta_params(project: ProjectRecord) -> tuple[str, str, bool]:
+    return (project.id, project.name, project.is_demo)
+
+
+def pipeline_params(project: ProjectRecord) -> tuple[str, str, str, str]:
+    pipeline_id = project.graph.id or default_pipeline_id(project.id)
     return (
+        pipeline_id,
         project.id,
-        project.name,
-        project.is_demo,
+        project.graph.name or project.name,
         json.dumps(project.graph.model_dump(mode="json")),
     )
 
 
 def project_from_row(row: dict[str, Any]) -> ProjectRecord:
-    graph = row["graph"]
-    if isinstance(graph, str):
+    graph = row.get("graph")
+    if graph is None:
+        graph = GraphDocument(id=default_pipeline_id(row["id"]), name=row["name"])
+    elif isinstance(graph, str):
         graph = json.loads(graph)
     return ProjectRecord.model_validate(
         {
@@ -39,6 +56,13 @@ def project_from_row(row: dict[str, Any]) -> ProjectRecord:
             "graph": graph,
         }
     )
+
+
+# Back-compat aliases used by older tests / call sites.
+def project_to_params(project: ProjectRecord) -> tuple[str, str, bool, str]:
+    meta = project_meta_params(project)
+    _pid, _proj, _name, graph_json = pipeline_params(project)
+    return (*meta, graph_json)
 
 
 def _json_field(value: Any) -> str:
@@ -95,27 +119,75 @@ class PostgresPersistence:
             self._runner.stop()
 
     def save_project(self, project: ProjectRecord) -> None:
-        params = project_to_params(project)
-        self._runner.run(
-            self._execute(
+        meta = project_meta_params(project)
+        pipe = pipeline_params(project)
+        self._runner.run(self._save_project_with_pipeline(meta, pipe))
+
+    async def _save_project_with_pipeline(
+        self,
+        meta: tuple[str, str, bool],
+        pipe: tuple[str, str, str, str],
+    ) -> None:
+        async with self._pool.acquire() as conn, conn.transaction():
+            await conn.execute(
                 """
-                INSERT INTO projects (id, name, is_demo, graph)
-                VALUES ($1, $2, $3, $4::jsonb)
-                ON CONFLICT (id) DO UPDATE SET
-                    name = EXCLUDED.name,
-                    is_demo = EXCLUDED.is_demo,
-                    graph = EXCLUDED.graph
-                """,
-                *params,
+                    INSERT INTO projects (id, name, is_demo)
+                    VALUES ($1, $2, $3)
+                    ON CONFLICT (id) DO UPDATE SET
+                        name = EXCLUDED.name,
+                        is_demo = EXCLUDED.is_demo
+                    """,
+                *meta,
             )
-        )
+            await conn.execute(
+                """
+                    INSERT INTO pipelines (id, project_id, name, graph)
+                    VALUES ($1, $2, $3, $4::jsonb)
+                    ON CONFLICT (id) DO UPDATE SET
+                        project_id = EXCLUDED.project_id,
+                        name = EXCLUDED.name,
+                        graph = EXCLUDED.graph
+                    """,
+                *pipe,
+            )
 
     def get_project(self, project_id: str) -> ProjectRecord | None:
-        row = self._runner.run(self._fetchrow("SELECT * FROM projects WHERE id = $1", project_id))
+        row = self._runner.run(
+            self._fetchrow(
+                """
+                SELECT p.id, p.name, p.is_demo, pl.graph AS graph
+                FROM projects p
+                LEFT JOIN LATERAL (
+                    SELECT graph
+                    FROM pipelines
+                    WHERE project_id = p.id
+                    ORDER BY id
+                    LIMIT 1
+                ) pl ON true
+                WHERE p.id = $1
+                """,
+                project_id,
+            )
+        )
         return project_from_row(dict(row)) if row else None
 
     def list_projects(self) -> list[ProjectRecord]:
-        rows = self._runner.run(self._fetch("SELECT * FROM projects ORDER BY id"))
+        rows = self._runner.run(
+            self._fetch(
+                """
+                SELECT p.id, p.name, p.is_demo, pl.graph AS graph
+                FROM projects p
+                LEFT JOIN LATERAL (
+                    SELECT graph
+                    FROM pipelines
+                    WHERE project_id = p.id
+                    ORDER BY id
+                    LIMIT 1
+                ) pl ON true
+                ORDER BY p.id
+                """
+            )
+        )
         return [project_from_row(dict(r)) for r in rows]
 
     def list_datasets(self, project_id: str | None = None) -> list[DatasetRecord]:

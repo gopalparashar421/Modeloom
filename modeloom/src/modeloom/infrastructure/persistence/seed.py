@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from modeloom.domain.graph import GraphDocument, PortType
+from modeloom.domain.graph import GraphDocument
 from modeloom.domain.runs import RunStatus
+from modeloom.domain.template_skeletons import build_sklearn_skeleton
 from modeloom.infrastructure.persistence.models import (
     DatasetRecord,
     ModelRecord,
@@ -17,24 +18,14 @@ DEMO_PROJECT_ID = "proj-demo-iris"
 DEMO_DATASET_ID = "ds-demo-iris"
 DEMO_RUN_ID = "run-demo-001"
 DEMO_MODEL_ID = "model-demo-rf-v1"
+# Reserved for a future deployments table / Plan 006 pages — ID freeze only.
 DEMO_DEPLOYMENT_ID = "deploy-demo-local"
 
 
 def _demo_graph() -> GraphDocument:
-    g = GraphDocument(id="graph-demo-iris", name="Iris Classifier")
-    g.add_node(
-        id="load",
-        type_id="placeholder",
-        title="Load Data",
-        outputs={"out": PortType.DATASET},
-    )
-    g.add_node(
-        id="train",
-        type_id="placeholder",
-        title="Train",
-        inputs={"in": PortType.DATASET},
-        outputs={"out": PortType.MODEL},
-    )
+    g = build_sklearn_skeleton()
+    g.id = "graph-demo-iris"
+    g.name = "Iris Classifier"
     return g
 
 

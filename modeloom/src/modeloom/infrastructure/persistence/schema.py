@@ -1,8 +1,11 @@
-"""SQLModel table definitions — source of truth for numbered Alembic migrations.
+"""SQLModel table definitions — ORM / metadata source of truth.
 
-Hand-written revisions only (no Alembic --autogenerate). One revision file per
-table under `modeloom/alembic/versions/` (`001_projects` … `006_app_state`).
-Each migration imports its model and calls `__table__.create` / `__table__.drop`.
+Hand-written numbered Alembic revisions under `modeloom/alembic/versions/`
+mirror these columns via explicit `op.create_table`.
+Do **not** use `alembic revision --autogenerate` or `SQLModel.metadata.create_all`
+for product schema.
+
+Graph JSON lives on **pipelines** only (Plan 002 / ADR-014) — never on projects.
 """
 
 from __future__ import annotations
@@ -25,10 +28,6 @@ class Project(SQLModel, table=True):
     id: str = Field(sa_column=Column(Text, primary_key=True))
     name: str = Field(sa_column=Column(Text, nullable=False))
     is_demo: bool = Field(default=False, nullable=False)
-    graph: dict[str, Any] = Field(
-        default_factory=dict,
-        sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
-    )
     created_at: datetime = Field(
         default_factory=_utcnow,
         sa_column=Column(
@@ -40,6 +39,8 @@ class Project(SQLModel, table=True):
 
 
 class Pipeline(SQLModel, table=True):
+    """Canonical graph JSON store — one (or more) pipelines per project."""
+
     __tablename__ = "pipelines"
 
     id: str = Field(sa_column=Column(Text, primary_key=True))
