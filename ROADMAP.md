@@ -172,6 +172,8 @@ Acceptance: The TorchRL starter trains on a standard environment with live rewar
 
 - **Bring-your-own backend resources** — Settings (or a first-run onboarding flow) for connection URLs so users can point Modeloom at their own Postgres/Redis instead of only the bundled Compose stack. Out of scope for v0.1 (Compose remains the sole supported entrypoint); schedule after the default stack is proven.
 - **Author your own compound nodes** ("group into node") — the v2 delight deferred from v0.1.
+- **In-app AI assistant (BYO OpenAI-compatible)** — Top-right chat entry; Settings holds API base URL + provider/key for any OpenAI-compatible endpoint. If unset, chat shows a clear setup message and a button to Settings. Local-first: keys stay on-machine; no Modeloom-hosted LLM. Schedule after Settings host (E5/E9) exists; do not block canvas polish.
+- **Project docs site (Docusaurus)** — Separate docs/tutorials site for the application (not in-app tours — those stay rejected). Can proceed in parallel with app plans; no runtime dependency on the Flet process.
 - **Time-series & sequence modelling** — the first of the future framework packs (user priority, ahead of GNN): sktime/arch/tsfel plus Hidden Markov Models via the project's own [hmmlearn fork](https://github.com/gopalparashar421/hmmlearn). Likely a template family + node set on the main canvas, sequenced after the big-three execution releases prove the model.
 - **Probability & Simulation — its own page** — Monte Carlo simulation and Bayesian modelling (PyMC + ArviZ) as a dedicated page alongside Studio/Experiments/etc., *not* nodes on the ML canvas: define distributions/priors, run simulations in background workers (numba-accelerated where custom kernels need it), explore posterior/scenario charts. Deliberately separate because the workflow (distributions, sampling, diagnostics) shares almost nothing with pipeline wiring.
 - **Graph neural networks** (DGL) — wanted, explicitly after time-series; adoption gated on DGL/Torch/Python-version compatibility.
@@ -187,7 +189,7 @@ Acceptance: The TorchRL starter trains on a standard environment with live rewar
 2. Deeper atomic node coverage inside templates, driven by what users actually expand.
 3. Deployment beyond local serving (packaging/export of a deployable artifact) — form TBD by v0.5 learnings.
 4. Project portability (share a Modeloom project as a file another solo user can open) — open-source community enabler.
-5. Accessibility and keyboard-first canvas operation.
+5. Accessibility and keyboard-first canvas operation (cut/copy/paste, duplicate, Tab focus, multi-select, Delete) — owned by E7 / Plan 008 once Studio selection is stable; not a separate product mode.
 
 **Explicitly not backlog (rejected in discovery, do not resurrect silently):** guided tours, beginner/expert mode toggle, >2-level nesting, cloud/multi-user, light theme.
 
@@ -199,7 +201,11 @@ Acceptance: The TorchRL starter trains on a standard environment with live rewar
 
 | Workstream | Status | Notes |
 |------------|--------|-------|
-| E1–E9 (v0.1 UI) | Not started | Implementation planning begins with the canvas feasibility check listed in AGENTS.md → Roadmap Readiness |
+| E1–E9 (v0.1 UI) | In progress | Plans 002–004 foundation/studio/inspector landed in git; Plan 011 shell polish → test gate → shadcn; Plan 012 ORM (ADR-014 revise) next after 011 Phase A |
+| Plan 011 | Active | Phase A: URL nav, health icon, node offset, library groups, menu stubs → **user test** → Phase B: `flet-shadcn-ui` |
+| Plan 012 (planned) | Queued | Drop asyncpg; single psycopg + SQLModel ORM path (user direction; revises ADR-014 dual-driver) |
+| E7 / Plan 008 | Queued after 011 | Context menus + keyboard/multi-select |
+| AI chat / Docusaurus | Later | See Later epics; AI after Settings host |
 
 ---
 
