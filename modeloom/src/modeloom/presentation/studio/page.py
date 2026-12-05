@@ -1,37 +1,42 @@
-"""Studio page — library + CanvasViewport + inspector (Plans 003/004)."""
+"""Studio page — shadcn chrome + Composition A canvas (Plans 003/004/011)."""
 
 from __future__ import annotations
 
 import contextlib
 
 import flet as ft
+import flet_shadcn_ui as shad
 
 from modeloom.application.studio_session import StudioSession, StudioSessionError
 from modeloom.domain.catalog import NODE_CATALOG
-from modeloom.domain.template_skeletons import SKLEARN_SKELETON
-from modeloom.infrastructure.persistence.seed import DEMO_PROJECT_ID
+from modeloom.domain.templates import get_template, load_template_graph
 from modeloom.presentation.inspector.panel import InspectorPanel
 from modeloom.presentation.studio.canvas_viewport import CanvasViewport
 from modeloom.presentation.studio.library import filter_catalog, group_catalog_by_category
 from modeloom.presentation.theme import Tokens
 
+_DEFAULT_TEMPLATE_ID = "tmpl-sklearn-iris"
+
 
 def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
-    studio = session or StudioSession(
-        project_id=DEMO_PROJECT_ID,
-        graph=SKLEARN_SKELETON.model_copy(deep=True),
-    )
+    """Build Studio. Pass ``session`` from ``open_template`` (Home gallery / Plan 006)."""
+    if session is None:
+        meta = get_template(_DEFAULT_TEMPLATE_ID)
+        session = StudioSession(
+            project_id=meta.project_id,
+            graph=load_template_graph(_DEFAULT_TEMPLATE_ID),
+        )
+    studio = session
 
     crumb = ft.Text("", size=13, color=Tokens.text_muted)
     dirty = ft.Text("", size=12, color=Tokens.warn)
     selected = ft.Text("", size=12, color=Tokens.text_muted)
-    search = ft.TextField(
-        hint_text="Search nodes",
-        dense=True,
-        color=Tokens.text,
-        border_color=Tokens.border,
+    search = shad.Input(
+        placeholder="Search nodes",
+        width=200,
+        on_change=lambda e: refresh_library(),
     )
-    library_list = ft.Column(spacing=4, scroll=ft.ScrollMode.AUTO, expand=True)
+    library_host = ft.Column(spacing=4, scroll=ft.ScrollMode.AUTO, expand=True)
 
     def paint_chrome() -> None:
         crumb.value = " > ".join(studio.breadcrumb)
@@ -64,46 +69,46 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
         on_expand=on_expand_from_inspector,
     )
 
-    def refresh_library(_e: ft.ControlEvent | None = None) -> None:
-        hits = filter_catalog(NODE_CATALOG, search.value or "")
+    def refresh_library(_e: object | None = None) -> None:
+        query = search.value or ""
+        hits = filter_catalog(NODE_CATALOG, query)
         groups = group_catalog_by_category(hits)
-        library_list.controls = [
-            ft.ExpansionTile(
-                title=ft.Text(
-                    f"{category} ({len(nodes)})",
-                    color=Tokens.text,
-                    size=13,
-                    weight=ft.FontWeight.W_600,
-                ),
-                dense=True,
-                expanded=True,
-                maintain_state=True,
-                collapsed_text_color=Tokens.text,
-                text_color=Tokens.text,
-                icon_color=Tokens.text_muted,
-                collapsed_icon_color=Tokens.text_muted,
-                bgcolor=Tokens.surface,
-                collapsed_bgcolor=Tokens.surface,
-                controls=[
-                    ft.ListTile(
-                        title=ft.Text(n.title, color=Tokens.text, size=13),
-                        dense=True,
-                        on_click=lambda _ev, tid=n.type_id: add_from_library(tid),
+        library_host.controls = [
+            shad.Accordion(
+                multiple=True,
+                width=200,
+                items=[
+                    shad.AccordionItem(
+                        value=category,
+                        title=f"{category} ({len(nodes)})",
+                        content=ft.Column(
+                            spacing=2,
+                            tight=True,
+                            width=190,
+                            controls=[
+                                shad.Button(
+                                    content=n.title,
+                                    variant=shad.ButtonVariant.GHOST,
+                                    size=shad.ButtonSize.SM,
+                                    on_click=lambda _ev, tid=n.type_id: add_from_library(tid),
+                                )
+                                for n in nodes
+                            ],
+                        ),
                     )
-                    for n in nodes
+                    for category, nodes in groups
                 ],
             )
-            for category, nodes in groups
         ]
         with contextlib.suppress(RuntimeError):
-            library_list.update()
+            library_host.update()
 
     def add_from_library(type_id: str) -> None:
         studio.add_node_from_catalog(type_id)
         viewport.rebuild()
         on_session_changed()
 
-    def on_back(_e: ft.ControlEvent) -> None:
+    def on_back(_e: object) -> None:
         try:
             studio.collapse_to_parent()
             viewport.rebuild()
@@ -112,7 +117,7 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
         except StudioSessionError as exc:
             viewport.set_status(str(exc))
 
-    def on_undo(_e: ft.ControlEvent) -> None:
+    def on_undo(_e: object) -> None:
         try:
             studio.undo()
             viewport.rebuild()
@@ -120,7 +125,7 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
         except StudioSessionError as exc:
             viewport.set_status(str(exc))
 
-    def on_redo(_e: ft.ControlEvent) -> None:
+    def on_redo(_e: object) -> None:
         try:
             studio.redo()
             viewport.rebuild()
@@ -128,7 +133,7 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
         except StudioSessionError as exc:
             viewport.set_status(str(exc))
 
-    def on_delete(_e: ft.ControlEvent) -> None:
+    def on_delete(_e: object) -> None:
         try:
             studio.delete_selection()
             viewport.rebuild()
@@ -136,28 +141,119 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
         except StudioSessionError as exc:
             viewport.set_status(str(exc))
 
-    def on_save(_e: ft.ControlEvent) -> None:
+    def on_save(_e: object) -> None:
         studio.mark_saved()
         paint_chrome()
         viewport.set_status("Marked saved (adapter save in Plan 006)")
 
-    search.on_change = refresh_library
     refresh_library()
     paint_chrome()
 
+    # Explicit widths for library + canvas — InteractiveViewer(world 2400x1600)
+    # as an expand child still forces Row overflow on Flet web. Inspector lives
+    # in a right Sheet (not a Row sibling). Size canvas from body on_size_change.
+    lib_w = 220.0
+    ins_sheet_w = 320.0
+
     library_panel = ft.Container(
-        width=220,
+        width=lib_w,
         bgcolor=Tokens.surface,
         padding=Tokens.space_sm,
         border=ft.Border.only(right=ft.BorderSide(1, Tokens.border)),
         content=ft.Column(
             expand=True,
             controls=[
-                ft.Text("Node library", size=14, weight=ft.FontWeight.W_600, color=Tokens.text),
+                ft.Text("Node library", size=14, weight=ft.FontWeight.W_600),
                 search,
-                library_list,
+                library_host,
             ],
         ),
+    )
+    canvas_panel = ft.Container(
+        # Narrow until body_host reports size.
+        width=120,
+        clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        bgcolor=Tokens.surface,
+        content=ft.Column(
+            expand=True,
+            spacing=0,
+            controls=[
+                viewport.root,
+                ft.Container(
+                    height=28,
+                    padding=ft.Padding.symmetric(horizontal=Tokens.space_sm),
+                    bgcolor=Tokens.surface,
+                    content=viewport.status_text,
+                ),
+            ],
+        ),
+    )
+
+    def _on_body_size(e: ft.LayoutSizeChangeEvent) -> None:
+        w = float(e.width or 0)
+        canvas_w = max(80.0, w - lib_w)
+        if abs((canvas_panel.width or 0) - canvas_w) < 1:
+            return
+        canvas_panel.width = canvas_w
+        with contextlib.suppress(RuntimeError):
+            canvas_panel.update()
+
+    inspector_body = ft.Container(
+        width=ins_sheet_w,
+        height=640,
+        clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        content=ft.Column(
+            expand=True,
+            scroll=ft.ScrollMode.AUTO,
+            controls=[inspector.root],
+        ),
+    )
+    inspector_open = False
+    inspector_sheet = shad.Sheet(
+        side=shad.SheetSide.RIGHT,
+        title="Inspector",
+        # Stay open on outside click — close via the toolbar toggle.
+        modal=True,
+        content=inspector_body,
+    )
+
+    def _paint_inspector_btn() -> None:
+        inspector_btn.leading = (
+            shad.LucideIcons.PANEL_RIGHT_CLOSE
+            if inspector_open
+            else shad.LucideIcons.PANEL_RIGHT_OPEN
+        )
+        inspector_btn.content = "Close inspector" if inspector_open else "Inspector"
+        with contextlib.suppress(RuntimeError):
+            inspector_btn.update()
+
+    def on_inspector_dismiss(_e: object) -> None:
+        nonlocal inspector_open
+        inspector_open = False
+        _paint_inspector_btn()
+
+    inspector_sheet.on_dismiss = on_inspector_dismiss
+
+    def on_toggle_inspector(e: ft.ControlEvent) -> None:
+        nonlocal inspector_open
+        p = e.page
+        if p is None:
+            return
+        if inspector_open:
+            p.pop_dialog()
+            inspector_open = False
+        else:
+            inspector_body.height = max(400.0, float(p.height or 700) - 96.0)
+            p.show_dialog(inspector_sheet)
+            inspector_open = True
+        _paint_inspector_btn()
+
+    inspector_btn = shad.Button(
+        content="Inspector",
+        leading=shad.LucideIcons.PANEL_RIGHT_OPEN,
+        variant=shad.ButtonVariant.PRIMARY,
+        size=shad.ButtonSize.SM,
+        on_click=on_toggle_inspector,
     )
 
     toolbar = ft.Container(
@@ -165,45 +261,61 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
         padding=ft.Padding.symmetric(horizontal=Tokens.space_sm, vertical=4),
         border=ft.Border.only(bottom=ft.BorderSide(1, Tokens.border)),
         content=ft.Row(
+            scroll=ft.ScrollMode.AUTO,
             controls=[
-                ft.TextButton(content="Back", on_click=on_back),
+                shad.Button(
+                    content="Back",
+                    variant=shad.ButtonVariant.GHOST,
+                    size=shad.ButtonSize.SM,
+                    on_click=on_back,
+                ),
                 crumb,
-                ft.Container(expand=True),
                 dirty,
                 selected,
-                ft.TextButton(content="Undo", on_click=on_undo),
-                ft.TextButton(content="Redo", on_click=on_redo),
-                ft.TextButton(content="Delete", on_click=on_delete),
-                ft.TextButton(content="Save", on_click=on_save),
+                shad.Button(
+                    content="Undo",
+                    variant=shad.ButtonVariant.GHOST,
+                    size=shad.ButtonSize.SM,
+                    on_click=on_undo,
+                ),
+                shad.Button(
+                    content="Redo",
+                    variant=shad.ButtonVariant.GHOST,
+                    size=shad.ButtonSize.SM,
+                    on_click=on_redo,
+                ),
+                shad.Button(
+                    content="Delete",
+                    variant=shad.ButtonVariant.DESTRUCTIVE,
+                    size=shad.ButtonSize.SM,
+                    on_click=on_delete,
+                ),
+                shad.Button(
+                    content="Save",
+                    variant=shad.ButtonVariant.SECONDARY,
+                    size=shad.ButtonSize.SM,
+                    on_click=on_save,
+                ),
+                ft.Container(expand=True),
+                inspector_btn,
             ],
+        ),
+    )
+
+    body = ft.Container(
+        expand=True,
+        clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        on_size_change=_on_body_size,
+        content=ft.Row(
+            expand=True,
+            spacing=0,
+            vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+            controls=[library_panel, canvas_panel],
         ),
     )
 
     return ft.Column(
         expand=True,
         spacing=0,
-        controls=[
-            toolbar,
-            ft.Row(
-                expand=True,
-                spacing=0,
-                vertical_alignment=ft.CrossAxisAlignment.STRETCH,
-                controls=[
-                    library_panel,
-                    ft.Column(
-                        expand=True,
-                        spacing=0,
-                        controls=[
-                            viewport.root,
-                            ft.Container(
-                                padding=Tokens.space_sm,
-                                bgcolor=Tokens.surface,
-                                content=viewport.status_text,
-                            ),
-                        ],
-                    ),
-                    inspector.root,
-                ],
-            ),
-        ],
+        controls=[toolbar, body],
     )

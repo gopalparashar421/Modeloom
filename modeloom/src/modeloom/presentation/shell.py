@@ -1,15 +1,21 @@
-"""App shell: nav, routing, health icon, menu stubs, page host."""
+"""App shell: shadcn chrome, navigate routing, health icon, page host."""
 
 from __future__ import annotations
 
 import contextlib
 
 import flet as ft
+import flet_shadcn_ui as shad
 
 from modeloom.application.backend_health import BackendHealth
-from modeloom.presentation.health_chrome import health_icon_view
+from modeloom.presentation.health_chrome import (
+    health_icon_view,
+    semantics_chrome_enabled,
+    semantics_toggle_tooltip,
+)
 from modeloom.presentation.menu_stubs import MENU_STUBS
 from modeloom.presentation.routes import ROUTE_LABELS, AppRoute, resolve_app_route
+from modeloom.presentation.shadcn_menus import build_menubar
 from modeloom.presentation.studio.page import build_studio_page
 from modeloom.presentation.theme import Tokens
 
@@ -19,26 +25,38 @@ _COLOR_BY_KEY = {
     "danger": Tokens.danger,
 }
 
-_ICON_BY_NAME = {
-    "CHECK_CIRCLE": ft.Icons.CHECK_CIRCLE,
-    "HOURGLASS_EMPTY": ft.Icons.HOURGLASS_EMPTY,
-    "ERROR": ft.Icons.ERROR,
+_LUCIDE_BY_NAME = {
+    "CIRCLE_CHECK": shad.LucideIcons.CIRCLE_CHECK,
+    "HOURGLASS": shad.LucideIcons.HOURGLASS,
+    "CIRCLE_X": shad.LucideIcons.CIRCLE_X,
+}
+
+_NAV_ICONS: dict[AppRoute, object] = {
+    AppRoute.HOME: shad.LucideIcons.HOUSE,
+    AppRoute.STUDIO: shad.LucideIcons.LAYOUT_DASHBOARD,
+    AppRoute.DATASETS: shad.LucideIcons.DATABASE,
+    AppRoute.EXPERIMENTS: shad.LucideIcons.FLASK_CONICAL,
+    AppRoute.REGISTRY: shad.LucideIcons.BOX,
+    AppRoute.DEPLOYMENTS: shad.LucideIcons.ROCKET,
+    AppRoute.SETTINGS: shad.LucideIcons.SETTINGS,
 }
 
 
 def _placeholder(title: str) -> ft.Control:
-    return ft.Container(
-        expand=True,
-        padding=Tokens.space_lg,
-        content=ft.Column(
-            controls=[
-                ft.Text(title, size=22, weight=ft.FontWeight.W_600, color=Tokens.text),
-                ft.Text(
-                    "Placeholder — feature plan will fill this page.",
-                    color=Tokens.text_muted,
-                ),
-            ]
-        ),
+    return shad.Card(
+        content=ft.Container(
+            expand=True,
+            padding=Tokens.space_lg,
+            content=ft.Column(
+                controls=[
+                    ft.Text(title, size=22, weight=ft.FontWeight.W_600),
+                    ft.Text(
+                        "Placeholder — feature plan will fill this page.",
+                        color=Tokens.text_muted,
+                    ),
+                ]
+            ),
+        )
     )
 
 
@@ -48,93 +66,169 @@ def _page_for(route: AppRoute) -> ft.Control:
     return _placeholder(ROUTE_LABELS[route])
 
 
-def _build_menu_bar() -> ft.Control:
-    buttons: list[ft.Control] = []
-    for menu in MENU_STUBS:
-        buttons.append(
-            ft.PopupMenuButton(
-                content=ft.Text(menu.label, color=Tokens.text, size=13),
-                items=[
-                    ft.PopupMenuItem(
-                        content=item.label,
-                        disabled=item.disabled,
-                    )
-                    for item in menu.items
-                ],
-                menu_position=ft.PopupMenuPosition.UNDER,
-            )
-        )
-    return ft.Row(spacing=4, controls=buttons)
-
-
 def build_shell(page: ft.Page, health: BackendHealth) -> None:
     page.title = "Modeloom"
     page.theme_mode = ft.ThemeMode.DARK
     page.bgcolor = Tokens.bg
     page.padding = 0
+    page.vertical_alignment = ft.MainAxisAlignment.START
+    page.horizontal_alignment = ft.CrossAxisAlignment.START
 
-    content_host = ft.Container(expand=True, content=_page_for(AppRoute.HOME))
+    # No ShadTheme ancestor for the shell tree:
+    # - Theme(expand=True) as a Column child stole the top half of the page
+    # - Theme(expand=True) as a Row child stole horizontal space from Studio
+    # - Theme around InteractiveViewer broke Stack positioning (edges bleed)
+    # Shadcn controls still use SLATE dark via page.theme_mode (package default).
+    # Menubar is ft.MenuBar — shad.Menubar laid submenus in-flow (~200px gap).
+
+    content_host = ft.Container(
+        expand=True,
+        clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        content=_page_for(AppRoute.HOME),
+    )
     health_icon = ft.Icon(
-        ft.Icons.HOURGLASS_EMPTY,
+        shad.LucideIcons.HOURGLASS,
         color=Tokens.warn,
         size=18,
-        tooltip="Checking backend…",
     )
+    tooltip_host = shad.Tooltip(content=health_icon, message="Checking backend…")
+    banner_trailing: list[ft.Control] = []
+
+    if semantics_chrome_enabled():
+        semantics_btn = shad.IconButton(
+            icon=shad.LucideIcons.ACCESSIBILITY,
+            variant=shad.ButtonVariant.GHOST,
+            icon_size=18,
+            color=Tokens.text_muted,
+            tooltip=semantics_toggle_tooltip(active=False),
+        )
+
+        def paint_semantics() -> None:
+            active = bool(page.show_semantics_debugger)
+            semantics_btn.color = Tokens.accent if active else Tokens.text_muted
+            semantics_btn.tooltip = semantics_toggle_tooltip(active=active)
+            with contextlib.suppress(RuntimeError):
+                semantics_btn.update()
+
+        def toggle_semantics(_e: object | None = None) -> None:
+            page.show_semantics_debugger = not page.show_semantics_debugger
+            paint_semantics()
+            with contextlib.suppress(RuntimeError):
+                page.update()
+
+        semantics_btn.on_click = toggle_semantics
+        banner_trailing.append(semantics_btn)
+
+    banner_trailing.append(tooltip_host)
+
+    def paint_health() -> None:
+        view = health_icon_view(health.status, detail=health.detail)
+        health_icon.icon = _LUCIDE_BY_NAME[view.icon_name]
+        health_icon.color = _COLOR_BY_KEY[view.color_key]
+        tooltip_host.message = view.tooltip
+        with contextlib.suppress(RuntimeError):
+            health_icon.update()
+            tooltip_host.update()
+
+    def go(route: AppRoute) -> None:
+        page.navigate(route.value)
+
+    nav_routes = list(ROUTE_LABELS.keys())
+    drawer_open = False
+
+    def _sync_drawer_selection(route: AppRoute) -> None:
+        with contextlib.suppress(ValueError):
+            drawer.selected_index = nav_routes.index(route)
+        with contextlib.suppress(RuntimeError):
+            drawer.update()
+
+    async def on_drawer_change(e: ft.Event[ft.NavigationDrawer]) -> None:
+        nonlocal drawer_open
+        idx = e.control.selected_index
+        if 0 <= idx < len(nav_routes):
+            go(nav_routes[idx])
+        await page.close_drawer()
+        drawer_open = False
+
+    def on_drawer_dismiss(_e: object) -> None:
+        nonlocal drawer_open
+        drawer_open = False
+
+    drawer = ft.NavigationDrawer(
+        bgcolor=Tokens.surface,
+        width=Tokens.nav_width,
+        on_change=on_drawer_change,
+        on_dismiss=on_drawer_dismiss,
+        controls=[
+            ft.Container(
+                padding=ft.Padding.only(left=16, right=16, top=16, bottom=8),
+                content=ft.Text(
+                    "Modeloom",
+                    size=18,
+                    weight=ft.FontWeight.W_700,
+                    color=Tokens.accent,
+                ),
+            ),
+            ft.Divider(color=Tokens.border),
+            *[
+                ft.NavigationDrawerDestination(
+                    label=label,
+                    icon=_NAV_ICONS[route],
+                )
+                for route, label in ROUTE_LABELS.items()
+            ],
+        ],
+    )
+    page.drawer = drawer
+
+    async def toggle_drawer(_e: object) -> None:
+        nonlocal drawer_open
+        if drawer_open:
+            await page.close_drawer()
+            drawer_open = False
+        else:
+            await page.show_drawer()
+            drawer_open = True
+
+    nav_btn = shad.IconButton(
+        icon=shad.LucideIcons.MENU,
+        variant=shad.ButtonVariant.GHOST,
+        icon_size=18,
+        color=Tokens.text,
+        tooltip="Open navigation",
+        on_click=toggle_drawer,
+    )
+
     banner = ft.Container(
         bgcolor=Tokens.surface,
         padding=ft.Padding.symmetric(horizontal=Tokens.space_sm, vertical=4),
+        height=40,
+        clip_behavior=ft.ClipBehavior.HARD_EDGE,
         border=ft.Border.only(bottom=ft.BorderSide(1, Tokens.border)),
         content=ft.Row(
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
-                _build_menu_bar(),
-                ft.Container(
-                    content=health_icon,
-                    padding=ft.Padding.symmetric(horizontal=Tokens.space_sm, vertical=4),
+                ft.Row(
+                    spacing=Tokens.space_sm,
+                    tight=True,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[nav_btn, build_menubar(MENU_STUBS)],
+                ),
+                ft.Row(
+                    spacing=Tokens.space_sm,
+                    tight=True,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=banner_trailing,
                 ),
             ],
-        ),
-    )
-
-    def paint_health() -> None:
-        view = health_icon_view(health.status, detail=health.detail)
-        health_icon.icon = _ICON_BY_NAME[view.icon_name]
-        health_icon.color = _COLOR_BY_KEY[view.color_key]
-        health_icon.tooltip = view.tooltip
-        with contextlib.suppress(RuntimeError):
-            health_icon.update()
-
-    def go(route: AppRoute) -> None:
-        # Option A: push browser history — do not assign read-only page.route.
-        page.navigate(route.value)
-
-    nav_items = [
-        ft.TextButton(
-            content=label,
-            on_click=lambda _e, r=route: go(r),
-            style=ft.ButtonStyle(color=Tokens.text),
-        )
-        for route, label in ROUTE_LABELS.items()
-    ]
-
-    rail = ft.Container(
-        width=Tokens.nav_width,
-        bgcolor=Tokens.surface,
-        padding=Tokens.space_md,
-        border=ft.Border.only(right=ft.BorderSide(1, Tokens.border)),
-        content=ft.Column(
-            controls=[
-                ft.Text("Modeloom", size=18, weight=ft.FontWeight.W_700, color=Tokens.accent),
-                ft.Divider(color=Tokens.border),
-                *nav_items,
-            ]
         ),
     )
 
     def on_route_change(_e: ft.RouteChangeEvent) -> None:
         route = resolve_app_route(page.route)
         content_host.content = _page_for(route)
+        _sync_drawer_selection(route)
         content_host.update()
 
     page.on_route_change = on_route_change
@@ -144,12 +238,7 @@ def build_shell(page: ft.Page, health: BackendHealth) -> None:
             spacing=0,
             controls=[
                 banner,
-                ft.Row(
-                    expand=True,
-                    spacing=0,
-                    vertical_alignment=ft.CrossAxisAlignment.STRETCH,
-                    controls=[rail, content_host],
-                ),
+                content_host,
             ],
         )
     )
@@ -157,4 +246,6 @@ def build_shell(page: ft.Page, health: BackendHealth) -> None:
     if not page.route or page.route == "/":
         page.navigate(AppRoute.HOME.value)
     else:
-        content_host.content = _page_for(resolve_app_route(page.route))
+        route = resolve_app_route(page.route)
+        content_host.content = _page_for(route)
+        _sync_drawer_selection(route)

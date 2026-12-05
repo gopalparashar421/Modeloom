@@ -1,4 +1,4 @@
-"""Build Flet controls from ParamSchema (no hard-coded per-node forms)."""
+"""Build shadcn form controls from ParamSchema (no hard-coded per-node forms)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 import flet as ft
+import flet_shadcn_ui as shad
 
 from modeloom.application.param_forms import widget_kind_for
 from modeloom.domain.catalog import ParamSchema
@@ -18,39 +19,14 @@ def build_param_field(param: ParamSchema, value: Any, *, on_change: OnChange) ->
     """One labeled field; help comes only from ``param.help`` (schema)."""
     kind = widget_kind_for(param)
     control = _value_control(kind, param, value, on_change=on_change)
-    help_btn = ft.TextButton(
-        content="?",
-        tooltip=param.help,
-        on_click=lambda _e, h=param.help, n=param.name: _noop(),
-        style=ft.ButtonStyle(color=Tokens.accent),
-    )
-    # Expanded help affordance: muted text under the field (schema help only).
     return ft.Column(
         spacing=4,
         tight=True,
         controls=[
-            ft.Row(
-                spacing=4,
-                controls=[
-                    ft.Text(
-                        param.name,
-                        size=12,
-                        weight=ft.FontWeight.W_600,
-                        color=Tokens.text,
-                        expand=True,
-                    ),
-                    help_btn,
-                ],
-            ),
             control,
-            ft.Text(param.help, size=11, color=Tokens.text_muted),
             ft.Text(f"API: {param.api_mapping}", size=10, color=Tokens.text_muted),
         ],
     )
-
-
-def _noop() -> None:
-    return None
 
 
 def _value_control(
@@ -61,84 +37,72 @@ def _value_control(
     on_change: OnChange,
 ) -> ft.Control:
     name = param.name
+    help_text = param.help
     if kind == "bool":
-        return ft.Switch(
+        return shad.Switch(
             label=name,
+            sublabel=help_text,
             value=bool(value) if value is not None else False,
             on_change=lambda e, n=name: on_change(n, bool(e.control.value)),
         )
     if kind == "enum":
-        return ft.Dropdown(
+        return shad.Select(
+            label=name,
+            description=help_text,
             value=str(value) if value is not None else None,
-            options=[ft.DropdownOption(key=c, text=c) for c in param.choices],
-            dense=True,
-            color=Tokens.text,
-            border_color=Tokens.border,
-            on_select=lambda e, n=name: on_change(n, e.control.value),
-            enable_filter=True,
-            enable_search=True,
+            placeholder="Choose…",
+            options=[shad.SelectOption(value=c, text=c) for c in param.choices],
+            on_change=lambda e, n=name: on_change(n, e.control.value),
         )
     if kind == "int":
-        return ft.TextField(
+        return shad.Input(
+            label=name,
+            description=help_text,
             value="" if value is None else str(value),
-            dense=True,
-            color=Tokens.text,
-            border_color=Tokens.border,
-            hint_text="integer",
-            tooltip=param.help,
+            placeholder="integer",
             on_change=lambda e, n=name, p=param: on_change(n, _parse_int(e.control.value, p)),
         )
     if kind == "float":
-        return ft.TextField(
+        return shad.Input(
+            label=name,
+            description=help_text,
             value="" if value is None else str(value),
-            dense=True,
-            color=Tokens.text,
-            border_color=Tokens.border,
-            hint_text="number",
-            tooltip=param.help,
+            placeholder="number",
             on_change=lambda e, n=name: on_change(n, _parse_float(e.control.value)),
         )
     if kind == "path":
-        path_field = ft.TextField(
-            value="" if value is None else str(value),
-            dense=True,
-            expand=True,
-            color=Tokens.text,
-            border_color=Tokens.border,
-            hint_text="path",
-            tooltip=param.help,
-            on_change=lambda e, n=name: on_change(n, e.control.value),
-        )
-        # Path picker affordance — FilePicker wiring is host-page owned; button is visible MVP.
         return ft.Row(
             spacing=4,
             controls=[
-                path_field,
-                ft.TextButton(
+                ft.Container(
+                    expand=True,
+                    content=shad.Input(
+                        label=name,
+                        description=help_text,
+                        value="" if value is None else str(value),
+                        placeholder="path",
+                        on_change=lambda e, n=name: on_change(n, e.control.value),
+                    ),
+                ),
+                shad.Button(
                     content="Browse",
-                    tooltip=param.help,
-                    style=ft.ButtonStyle(color=Tokens.accent),
+                    variant=shad.ButtonVariant.OUTLINE,
+                    size=shad.ButtonSize.SM,
                 ),
             ],
         )
     if kind == "code":
-        return ft.TextField(
+        return shad.Textarea(
+            label=name,
+            description=help_text,
             value="" if value is None else str(value),
-            multiline=True,
-            min_lines=6,
-            max_lines=16,
-            color=Tokens.text,
-            border_color=Tokens.border,
-            tooltip=param.help,
+            min_height=140,
             on_change=lambda e, n=name: on_change(n, e.control.value),
         )
-    # string
-    return ft.TextField(
+    return shad.Input(
+        label=name,
+        description=help_text,
         value="" if value is None else str(value),
-        dense=True,
-        color=Tokens.text,
-        border_color=Tokens.border,
-        tooltip=param.help,
         on_change=lambda e, n=name: on_change(n, e.control.value),
     )
 

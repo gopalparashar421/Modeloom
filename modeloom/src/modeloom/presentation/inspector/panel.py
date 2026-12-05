@@ -6,6 +6,7 @@ import contextlib
 from collections.abc import Callable
 
 import flet as ft
+import flet_shadcn_ui as shad
 from flet_code_editor import CodeEditor, CodeLanguage
 
 from modeloom.application.code_preview import preview_python
@@ -93,14 +94,14 @@ class InspectorPanel:
                 ],
             ),
         )
+        # No expand on root — parent Studio panel owns width; expand here made
+        # the Row treat the inspector as a flex child and clipped it off-screen.
         self.root = ft.Container(
-            width=320,
             bgcolor=Tokens.surface,
-            border=ft.Border.only(left=ft.BorderSide(1, Tokens.border)),
             padding=Tokens.space_sm,
             content=ft.Column(
-                expand=True,
                 spacing=8,
+                tight=True,
                 controls=[
                     ft.Text("Inspector", size=14, weight=ft.FontWeight.W_600, color=Tokens.text),
                     self._header,
@@ -131,10 +132,11 @@ class InspectorPanel:
         expand_controls: list[ft.Control] = []
         if node.compound and self._on_expand is not None:
             expand_controls.append(
-                ft.TextButton(
+                shad.Button(
                     content="Expand",
+                    variant=shad.ButtonVariant.SECONDARY,
+                    size=shad.ButtonSize.SM,
                     on_click=lambda _e, i=nid: self._on_expand(i) if self._on_expand else None,
-                    style=ft.ButtonStyle(color=Tokens.accent),
                 )
             )
         self._header.controls = [

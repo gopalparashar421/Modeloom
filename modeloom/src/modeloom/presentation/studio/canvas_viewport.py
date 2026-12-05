@@ -35,20 +35,29 @@ class CanvasViewport:
         self._on_changed = on_changed
         self._node_controls: dict[str, ft.GestureDetector] = {}
         self._edge_canvas = cv.Canvas(width=WORLD_W, height=WORLD_H, shapes=[])
-        self._stack = ft.Stack(width=WORLD_W, height=WORLD_H, controls=[])
+        # Match spike Composition A: sized world Stack + InteractiveViewer(expand).
+        # Studio page isolates this behind a Stack with left/right insets so the
+        # world intrinsic size cannot clip the library/inspector.
+        self._world = ft.Stack(width=WORLD_W, height=WORLD_H, controls=[])
         self._viewer = ft.InteractiveViewer(
             expand=True,
             min_scale=0.5,
             max_scale=2.0,
             boundary_margin=ft.Margin.all(300),
             constrained=False,
+            clip_behavior=ft.ClipBehavior.HARD_EDGE,
             interaction_update_interval=50,
-            content=self._stack,
+            content=self._world,
         )
         self._wire_draft: tuple[str, str] | None = None  # (node_id, port_name)
         self._drag_origin: dict[str, tuple[float, float]] = {}
         self._status = ft.Text("", size=11, color=Tokens.text_muted)
-        self.root = ft.Container(expand=True, content=self._viewer)
+        self.root = ft.Container(
+            expand=True,
+            clip_behavior=ft.ClipBehavior.HARD_EDGE,
+            bgcolor=Tokens.surface,
+            content=self._viewer,
+        )
         self.rebuild()
 
     @property
@@ -58,21 +67,18 @@ class CanvasViewport:
     def rebuild(self) -> None:
         graph = self._session.current_graph
         self._node_controls.clear()
-        bg = ft.Container(
-            width=WORLD_W,
-            height=WORLD_H,
-            bgcolor=Tokens.surface,
-            # Subtle grid feel via border dashes is limited; solid + edges suffice.
-        )
-        controls: list[ft.Control] = [bg, self._edge_canvas]
+        controls: list[ft.Control] = [
+            ft.Container(width=WORLD_W, height=WORLD_H, bgcolor=Tokens.surface),
+            self._edge_canvas,
+        ]
         for node in graph.nodes.values():
             gd = self._build_node_control(node)
             self._node_controls[node.id] = gd
             controls.append(gd)
-        self._stack.controls = controls
+        self._world.controls = controls
         self._refresh_edges(graph)
         with contextlib.suppress(RuntimeError):
-            self._stack.update()
+            self._world.update()
 
     def _notify(self) -> None:
         if self._on_changed is not None:

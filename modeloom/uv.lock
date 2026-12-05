@@ -1404,6 +1404,18 @@ wheels = [
 ]
 
 [[package]]
+name = "flet-shadcn-ui"
+version = "1.1.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "flet" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c0/8a/5b753ea34f0e08c1c413ef999c7ef3bb37914c2594f21e7964f614ec0d91/flet_shadcn_ui-1.1.4.tar.gz", hash = "sha256:1383377d3aee9cf39308bd75a2db6ad1e58512c41e3ef0c9524d2c1eaf406e49", size = 80814, upload-time = "2026-11-26T20:43:32.811Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/93/be/faaca2e532e9068c8256ca754960141f342b368aaf790fc05ae0ea9544da/flet_shadcn_ui-1.1.4-py3-none-any.whl", hash = "sha256:2756937a9ad5765f410b72f76b7a2811d06a34772bc6fcf826a13d0d8e8a44f0", size = 111695, upload-time = "2026-11-26T20:43:31.969Z" },
+]
+
+[[package]]
 name = "flet-web"
 version = "1.1.4"
 source = { registry = "https://pypi.org/simple" }
@@ -2246,6 +2258,7 @@ dependencies = [
     { name = "flet-charts" },
     { name = "flet-cli" },
     { name = "flet-code-editor" },
+    { name = "flet-shadcn-ui" },
     { name = "flet-web" },
     { name = "networkx" },
     { name = "opentelemetry-api" },
@@ -2400,6 +2413,7 @@ requires-dist = [
     { name = "flet-charts", specifier = ">=1.1.4" },
     { name = "flet-cli", specifier = ">=1.1.4" },
     { name = "flet-code-editor", specifier = ">=1.1.4" },
+    { name = "flet-shadcn-ui", specifier = "==1.1.4" },
     { name = "flet-web", specifier = ">=1.1.4" },
     { name = "gymnasium", marker = "extra == 'rl'", specifier = ">=1.2.2" },
     { name = "joblib", marker = "extra == 'data'", specifier = ">=1.6.0" },

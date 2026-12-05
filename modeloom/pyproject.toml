@@ -16,6 +16,7 @@ dependencies = [
     "flet-charts>=1.1.4",
     "flet-cli>=1.1.4",
     "flet-code-editor>=1.1.4",
+    "flet-shadcn-ui==1.1.4",
     "flet-web>=1.1.4",
     "networkx>=3.4",
     # flet-web → fastapi 0.165 still calls get_logger(name, version, provider);
