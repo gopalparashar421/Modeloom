@@ -79,3 +79,22 @@ def list_card(
     if on_click is not None:
         return ft.GestureDetector(content=card, on_tap=on_click)
     return card
+
+
+def list_card_with_row_menu(
+    *,
+    title: str,
+    subtitle: str,
+    row_id: str,
+    handlers: dict,
+    trailing: str | None = None,
+    on_click=None,
+    registry=None,
+) -> ft.Control:
+    """list_card wrapped in a ROW ContextMenu."""
+    from modeloom.application.commands import build_default_registry
+    from modeloom.presentation.menus.wrap import wrap_row_menu
+
+    card = list_card(title=title, subtitle=subtitle, trailing=trailing, on_click=on_click)
+    reg = registry if registry is not None else build_default_registry()
+    return wrap_row_menu(card, registry=reg, row_id=row_id, handlers=handlers)

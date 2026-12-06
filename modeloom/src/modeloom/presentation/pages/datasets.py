@@ -7,16 +7,24 @@ import contextlib
 import flet as ft
 import flet_shadcn_ui as shad
 
+from modeloom.application.commands import CommandRegistry, build_default_registry
 from modeloom.application.register_dataset import register_dataset, stub_preview_rows
 from modeloom.infrastructure.persistence.models import DatasetRecord
 from modeloom.infrastructure.persistence.port import PersistencePort
 from modeloom.infrastructure.persistence.seed import DEMO_PROJECT_ID
-from modeloom.presentation.pages._layout import list_card, page_scaffold
+from modeloom.presentation.pages._layout import list_card_with_row_menu, page_scaffold
 from modeloom.presentation.theme import Tokens
 
 
-def build_datasets_page(store: PersistencePort, *, page: ft.Page) -> ft.Control:
+def build_datasets_page(
+    store: PersistencePort,
+    *,
+    page: ft.Page,
+    registry: CommandRegistry | None = None,
+) -> ft.Control:
     list_host = ft.Column(spacing=Tokens.space_sm, scroll=ft.ScrollMode.AUTO, expand=True)
+    reg = registry if registry is not None else build_default_registry()
+    menu_status = ft.Text("", size=11, color=Tokens.text_muted)
     preview_host = ft.Column(spacing=Tokens.space_sm, scroll=ft.ScrollMode.AUTO, expand=True)
     empty_hint = ft.Text(
         "Scratch → train → register a model → deploy — start by registering a dataset path.",
@@ -70,17 +78,35 @@ def build_datasets_page(store: PersistencePort, *, page: ft.Page) -> ft.Control:
                 ft.Text("No datasets registered yet.", color=Tokens.text_muted),
             ]
         else:
+
+            def _note(msg: str) -> None:
+                menu_status.value = msg
+                with contextlib.suppress(RuntimeError):
+                    menu_status.update()
+
             list_host.controls = [
                 empty_hint,
                 *[
-                    list_card(
+                    list_card_with_row_menu(
                         title=d.name + ("  · demo" if d.is_demo else ""),
                         subtitle=f"{d.source or '(no source)'}  ·  {_size_label(d)}",
                         trailing=d.id,
+                        row_id=d.id,
+                        registry=reg,
+                        handlers={
+                            "open": lambda rid, _e, ds=d: _select(ds),
+                            "copy_id": lambda rid, _e: _note(f"Copied id {rid}"),
+                            "rename": lambda rid, _e: _note(f"Rename dataset {rid} (v0.1 stub)"),
+                            "duplicate": lambda rid, _e: _note(
+                                f"Duplicate dataset {rid} (v0.1 stub)"
+                            ),
+                            "delete": lambda rid, _e: _note(f"Delete dataset {rid} (v0.1 stub)"),
+                        },
                         on_click=lambda _e, ds=d: _select(ds),
                     )
                     for d in datasets
                 ],
+                menu_status,
             ]
         with contextlib.suppress(RuntimeError):
             list_host.update()

@@ -1,4 +1,4 @@
-"""Studio page — shadcn chrome + Composition A canvas (Plans 003/004/011/007)."""
+"""Studio page — shadcn chrome + Composition A canvas (Plans 003/004/011/007/008)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,10 @@ import flet as ft
 import flet_shadcn_ui as shad
 
 from modeloom.application.backend_health import BackendHealth
+from modeloom.application.commands import CommandHost
 from modeloom.application.studio_session import StudioSession, StudioSessionError
 from modeloom.domain.catalog import NODE_CATALOG
+from modeloom.domain.commands import CommandTarget
 from modeloom.domain.templates import get_template, load_template_graph
 from modeloom.infrastructure.persistence.port import PersistencePort
 from modeloom.presentation.inspector.panel import InspectorPanel
@@ -33,6 +35,8 @@ def build_studio_page(
     store: PersistencePort | None = None,
     health: BackendHealth | None = None,
     run_state: dict[str, Any] | None = None,
+    page: ft.Page | None = None,
+    command_host: CommandHost | None = None,
 ) -> ft.Control:
     """Build Studio. Pass ``session`` from ``open_template`` (Home gallery / Plan 006)."""
     if session is None:
@@ -43,6 +47,10 @@ def build_studio_page(
         )
     studio = session
     state = run_state if run_state is not None else empty_run_state()
+    host = command_host if command_host is not None else CommandHost()
+    host.set_session(studio)
+    host.extras["run_state"] = state
+    registry = host.registry
 
     crumb = ft.Text("", size=13, color=Tokens.text_muted)
     dirty = ft.Text("", size=12, color=Tokens.warn)
@@ -79,24 +87,93 @@ def build_studio_page(
         paint_chrome()
         inspector.refresh()
 
-    def on_expand_from_inspector(node_id: str) -> None:
+    def refresh_studio_ui() -> None:
+        viewport.rebuild()
+        on_session_changed()
+
+    host.set_ui_callback(refresh_studio_ui)
+
+    def run_command(command_id: str, *, target: CommandTarget = CommandTarget.GLOBAL) -> None:
         try:
-            studio.expand_node(node_id)
-            viewport.rebuild()
-            on_session_changed()
-            viewport.set_status(f"Expanded {node_id}")
-        except StudioSessionError as exc:
+            host.execute(command_id, target=target, refresh_ui=True)
+        except (StudioSessionError, RuntimeError, KeyError) as exc:
             viewport.set_status(str(exc))
+
+    def prompt_rename_and_apply(node_id: str) -> None:
+        current = studio.current_graph.nodes[node_id].title
+        if page is None:
+            studio.rename_node(node_id, f"{current} renamed")
+            refresh_studio_ui()
+            return
+        field = shad.Input(placeholder="Node title", value=current, width=280)
+
+        def _ok(_e: object) -> None:
+            title = (field.value or "").strip()
+            page.pop_dialog()
+            if title:
+                try:
+                    host.execute(
+                        "node.rename",
+                        target=CommandTarget.NODE,
+                        extra_overrides={"node_id": node_id, "new_title": title},
+                    )
+                except (StudioSessionError, RuntimeError, KeyError) as exc:
+                    viewport.set_status(str(exc))
+
+        def _cancel(_e: object) -> None:
+            page.pop_dialog()
+
+        page.show_dialog(
+            shad.Dialog(
+                title=ft.Text("Rename node"),
+                content=field,
+                actions=[
+                    shad.Button(
+                        content="Cancel",
+                        variant=shad.ButtonVariant.GHOST,
+                        size=shad.ButtonSize.SM,
+                        on_click=_cancel,
+                    ),
+                    shad.Button(
+                        content="Rename",
+                        variant=shad.ButtonVariant.PRIMARY,
+                        size=shad.ButtonSize.SM,
+                        on_click=_ok,
+                    ),
+                ],
+            )
+        )
+
+    host.extras["on_view_python"] = lambda: viewport.set_status(
+        "View Python — open Inspector → View Python tab"
+    )
+    host.extras["on_run_from_here"] = lambda _nid: viewport.set_status(
+        "Run from here — use Run pipeline (full-graph sim in v0.1)"
+    )
+    host.extras["prompt_rename"] = prompt_rename_and_apply
 
     viewport = CanvasViewport(
         studio,
         on_changed=on_session_changed,
         node_statuses=dict(state.get("node_statuses") or {}),
+        command_registry=registry,
+        command_extras=host.extras,
     )
+
+    def inspector_command(command_id: str, node_id: str) -> None:
+        try:
+            host.execute(
+                command_id,
+                target=CommandTarget.NODE,
+                extra_overrides={"node_id": node_id},
+            )
+        except (StudioSessionError, RuntimeError, KeyError) as exc:
+            viewport.set_status(str(exc))
+
     inspector = InspectorPanel(
         studio,
         on_changed=paint_chrome,
-        on_expand=on_expand_from_inspector,
+        on_command=inspector_command,
     )
     run_btn, cancel_btn = wire_run_controls(
         studio=studio,
@@ -107,6 +184,10 @@ def build_studio_page(
         log_host=log_host,
         paint_chrome=paint_chrome,
     )
+    host.extras["on_run_pipeline"] = lambda: run_btn.on_click and run_btn.on_click(None)
+    host.extras["on_cancel_run"] = lambda: cancel_btn.on_click and cancel_btn.on_click(None)
+
+    # Keyboard shortcuts are bound once in the shell via CommandHost — not here.
 
     def refresh_library(_e: object | None = None) -> None:
         query = search.value or ""
@@ -157,28 +238,13 @@ def build_studio_page(
             viewport.set_status(str(exc))
 
     def on_undo(_e: object) -> None:
-        try:
-            studio.undo()
-            viewport.rebuild()
-            on_session_changed()
-        except StudioSessionError as exc:
-            viewport.set_status(str(exc))
+        run_command("edit.undo")
 
     def on_redo(_e: object) -> None:
-        try:
-            studio.redo()
-            viewport.rebuild()
-            on_session_changed()
-        except StudioSessionError as exc:
-            viewport.set_status(str(exc))
+        run_command("edit.redo")
 
     def on_delete(_e: object) -> None:
-        try:
-            studio.delete_selection()
-            viewport.rebuild()
-            on_session_changed()
-        except StudioSessionError as exc:
-            viewport.set_status(str(exc))
+        run_command("edit.delete")
 
     def on_save(_e: object) -> None:
         studio.mark_saved()

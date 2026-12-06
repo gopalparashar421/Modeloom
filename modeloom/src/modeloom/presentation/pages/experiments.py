@@ -7,6 +7,7 @@ import contextlib
 import flet as ft
 import flet_charts as charts
 
+from modeloom.application.commands import CommandRegistry, build_default_registry
 from modeloom.application.run_analytics import (
     comparison_metric_bars,
     selected_run_curve,
@@ -14,7 +15,7 @@ from modeloom.application.run_analytics import (
 )
 from modeloom.infrastructure.persistence.models import RunRecord
 from modeloom.infrastructure.persistence.port import PersistencePort
-from modeloom.presentation.pages._layout import list_card, page_scaffold
+from modeloom.presentation.pages._layout import list_card_with_row_menu, page_scaffold
 from modeloom.presentation.theme import Tokens
 
 
@@ -107,8 +108,14 @@ def _status_pie(summary: dict[str, int]) -> ft.Control:
     )
 
 
-def build_experiments_page(store: PersistencePort, *, project_id: str | None = None) -> ft.Control:
+def build_experiments_page(
+    store: PersistencePort,
+    *,
+    project_id: str | None = None,
+    registry: CommandRegistry | None = None,
+) -> ft.Control:
     """List/chart runs. When ``project_id`` is set, scope to that project; else all projects."""
+    reg = registry if registry is not None else build_default_registry()
     runs = store.list_runs(project_id)
     runs_sorted = sorted(runs, key=lambda r: r.id, reverse=True)
     scope_note = (
@@ -174,7 +181,7 @@ def build_experiments_page(store: PersistencePort, *, project_id: str | None = N
         ]
     else:
         list_host.controls = [
-            list_card(
+            list_card_with_row_menu(
                 title=r.name + ("  · demo" if r.is_demo else ""),
                 subtitle=f"{r.status.value}  ·  {r.id}",
                 trailing=(
@@ -182,6 +189,15 @@ def build_experiments_page(store: PersistencePort, *, project_id: str | None = N
                     if "accuracy" in r.metrics
                     else r.status.value
                 ),
+                row_id=r.id,
+                registry=reg,
+                handlers={
+                    "open": lambda rid, _e, run=r: _select(run),
+                    "copy_id": lambda rid, _e: None,
+                    "rename": lambda rid, _e: None,
+                    "duplicate": lambda rid, _e: None,
+                    "delete": lambda rid, _e: None,
+                },
                 on_click=lambda _e, run=r: _select(run),
             )
             for r in runs_sorted

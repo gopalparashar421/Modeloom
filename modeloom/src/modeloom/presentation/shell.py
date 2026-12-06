@@ -8,14 +8,16 @@ import flet as ft
 import flet_shadcn_ui as shad
 
 from modeloom.application.backend_health import BackendHealth
+from modeloom.application.commands import CommandHost
 from modeloom.application.studio_session import StudioSession
+from modeloom.domain.commands import CommandTarget
 from modeloom.infrastructure.persistence.port import PersistencePort
 from modeloom.presentation.health_chrome import (
     health_icon_view,
     semantics_chrome_enabled,
     semantics_toggle_tooltip,
 )
-from modeloom.presentation.menu_stubs import MENU_STUBS
+from modeloom.presentation.menus.bindings import bind_page_shortcuts
 from modeloom.presentation.pages import (
     build_datasets_page,
     build_deployments_page,
@@ -74,27 +76,40 @@ def build_shell(
 
     studio_session: dict[str, StudioSession | None] = {"session": None}
     run_state: dict = empty_run_state()
+    # One registry for the whole app (menubar, Studio, list pages, shortcuts).
+    command_host = CommandHost()
+    command_host.extras["run_state"] = run_state
 
     def open_studio(session: StudioSession) -> None:
         studio_session["session"] = session
+        command_host.set_session(session)
         page.navigate(AppRoute.STUDIO.value)
+
+    def _menubar_context():
+        return command_host.context(CommandTarget.GLOBAL)
 
     def _page_for(route: AppRoute) -> ft.Control:
         if route is AppRoute.HOME:
-            return build_home_page(store, open_studio=open_studio)
+            return build_home_page(
+                store,
+                open_studio=open_studio,
+                registry=command_host.registry,
+            )
         if route is AppRoute.STUDIO:
             return build_studio_page(
                 session=studio_session["session"],
                 store=store,
                 health=health,
                 run_state=run_state,
+                page=page,
+                command_host=command_host,
             )
         if route is AppRoute.DATASETS:
-            return build_datasets_page(store, page=page)
+            return build_datasets_page(store, page=page, registry=command_host.registry)
         if route is AppRoute.REGISTRY:
-            return build_registry_page(store)
+            return build_registry_page(store, registry=command_host.registry)
         if route is AppRoute.DEPLOYMENTS:
-            return build_deployments_page()
+            return build_deployments_page(registry=command_host.registry)
         if route is AppRoute.SETTINGS:
             return build_settings_page(store, health)
         if route is AppRoute.EXPERIMENTS:
@@ -102,6 +117,7 @@ def build_shell(
             return build_experiments_page(
                 store,
                 project_id=sess.project_id if sess is not None else None,
+                registry=command_host.registry,
             )
         return shad.Card(
             content=ft.Container(
@@ -243,7 +259,14 @@ def build_shell(
                     spacing=Tokens.space_sm,
                     tight=True,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[nav_btn, build_menubar(MENU_STUBS)],
+                    controls=[
+                        nav_btn,
+                        build_menubar(
+                            registry=command_host.registry,
+                            make_context=_menubar_context,
+                            on_after=command_host.notify_ui,
+                        ),
+                    ],
                 ),
                 ft.Row(
                     spacing=Tokens.space_sm,
@@ -257,11 +280,23 @@ def build_shell(
 
     def on_route_change(_e: ft.RouteChangeEvent) -> None:
         route = resolve_app_route(page.route)
+        if route is not AppRoute.STUDIO:
+            # Clear Studio UI callback when leaving so menubar doesn't touch a dead viewport.
+            command_host.set_ui_callback(None)
         content_host.content = _page_for(route)
         _sync_drawer_selection(route)
         content_host.update()
 
     page.on_route_change = on_route_change
+
+    # Shortcuts once for the whole app (Studio sets session/hooks on the same host).
+    bind_page_shortcuts(
+        page,
+        registry=command_host.registry,
+        make_context=lambda: command_host.context(CommandTarget.GLOBAL),
+        on_dispatched=lambda _sc: command_host.notify_ui(),
+    )
+
     page.add(
         ft.Column(
             expand=True,
@@ -272,6 +307,25 @@ def build_shell(
             ],
         )
     )
+
+    # ADR-009: construct so Service auto-registers with page._services, then disable
+    # on connect (and immediately) so the browser menu cannot overlap Flet ContextMenu.
+    browser_context_menu = ft.BrowserContextMenu()
+
+    async def _disable_browser_context_menu(_e: object | None = None) -> None:
+        with contextlib.suppress(Exception):
+            await browser_context_menu.disable()
+
+    page.run_task(_disable_browser_context_menu)
+    previous_connect = page.on_connect
+
+    def on_connect(e: object) -> None:
+        if previous_connect is not None:
+            previous_connect(e)
+        page.run_task(_disable_browser_context_menu)
+
+    page.on_connect = on_connect
+
     paint_health()
     if not page.route or page.route == "/":
         page.navigate(AppRoute.HOME.value)

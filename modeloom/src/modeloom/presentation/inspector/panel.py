@@ -26,10 +26,13 @@ class InspectorPanel:
         *,
         on_changed: Callable[[], None] | None = None,
         on_expand: Callable[[str], None] | None = None,
+        on_command: Callable[[str, str], None] | None = None,
     ) -> None:
         self._session = session
         self._on_changed = on_changed
         self._on_expand = on_expand
+        # Preferred: dispatch via command registry (Plan 008). Falls back to on_expand.
+        self._on_command = on_command
         self._header = ft.Column(spacing=4, tight=True)
         self._form_body = ft.Column(spacing=12, scroll=ft.ScrollMode.AUTO, expand=True)
         self._footer = ft.Text("", size=12, color=Tokens.text_muted)
@@ -130,13 +133,21 @@ class InspectorPanel:
             return
 
         expand_controls: list[ft.Control] = []
-        if node.compound and self._on_expand is not None:
+        can_expand = node.compound and (self._on_command is not None or self._on_expand is not None)
+        if can_expand:
+
+            def _expand(_e: object, i: str = nid) -> None:
+                if self._on_command is not None:
+                    self._on_command("node.expand", i)
+                elif self._on_expand is not None:
+                    self._on_expand(i)
+
             expand_controls.append(
                 shad.Button(
                     content="Expand",
                     variant=shad.ButtonVariant.SECONDARY,
                     size=shad.ButtonSize.SM,
-                    on_click=lambda _e, i=nid: self._on_expand(i) if self._on_expand else None,
+                    on_click=_expand,
                 )
             )
         self._header.controls = [

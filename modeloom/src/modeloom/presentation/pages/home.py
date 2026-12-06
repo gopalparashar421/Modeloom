@@ -1,4 +1,4 @@
-"""Home / Projects — recents, template gallery, New Project (Plan 006 M1)."""
+"""Home / Projects — recents, template gallery, New Project (Plan 006 M1 / 008)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from collections.abc import Callable
 import flet as ft
 import flet_shadcn_ui as shad
 
+from modeloom.application.commands import CommandRegistry, build_default_registry
 from modeloom.application.create_project import create_empty_project
 from modeloom.application.open_project import open_project
 from modeloom.application.open_template import open_template
@@ -15,15 +16,36 @@ from modeloom.application.run_analytics import recent_activity_points
 from modeloom.application.studio_session import StudioSession
 from modeloom.domain.templates import list_templates
 from modeloom.infrastructure.persistence.port import PersistencePort
-from modeloom.presentation.pages._layout import list_card, page_scaffold
+from modeloom.presentation.pages._layout import list_card_with_row_menu, page_scaffold
 from modeloom.presentation.theme import Tokens
 
 OpenStudio = Callable[[StudioSession], None]
 
 
-def build_home_page(store: PersistencePort, *, open_studio: OpenStudio) -> ft.Control:
+def build_home_page(
+    store: PersistencePort,
+    *,
+    open_studio: OpenStudio,
+    registry: CommandRegistry | None = None,
+) -> ft.Control:
     projects_host = ft.Column(spacing=Tokens.space_sm, scroll=ft.ScrollMode.AUTO)
     gallery_host = ft.Column(spacing=Tokens.space_sm, scroll=ft.ScrollMode.AUTO)
+    reg = registry if registry is not None else build_default_registry()
+    status = ft.Text("", size=11, color=Tokens.text_muted)
+
+    def _note(msg: str) -> None:
+        status.value = msg
+        with contextlib.suppress(RuntimeError):
+            status.update()
+
+    def _copy_id(row_id: str, _extras: object) -> None:
+        _note(f"Copied id {row_id}")
+
+    def _stub(action: str) -> Callable[[str, object], None]:
+        def _handler(row_id: str, _extras: object) -> None:
+            _note(f"{action} {row_id} (v0.1 stub)")
+
+        return _handler
 
     def refresh_projects() -> None:
         projects = sorted(store.list_projects(), key=lambda p: p.name.lower())
@@ -36,10 +58,19 @@ def build_home_page(store: PersistencePort, *, open_studio: OpenStudio) -> ft.Co
             ]
         else:
             projects_host.controls = [
-                list_card(
+                list_card_with_row_menu(
                     title=p.name + ("  · demo" if p.is_demo else ""),
                     subtitle=p.id,
                     trailing="Open",
+                    row_id=p.id,
+                    registry=reg,
+                    handlers={
+                        "open": lambda rid, _e: _open_existing(str(rid)),
+                        "copy_id": _copy_id,
+                        "rename": _stub("Rename project"),
+                        "duplicate": _stub("Duplicate project"),
+                        "delete": _stub("Delete project"),
+                    },
                     on_click=lambda _e, pid=p.id: _open_existing(pid),
                 )
                 for p in projects
@@ -49,10 +80,19 @@ def build_home_page(store: PersistencePort, *, open_studio: OpenStudio) -> ft.Co
 
     def refresh_gallery() -> None:
         gallery_host.controls = [
-            list_card(
+            list_card_with_row_menu(
                 title=t.title,
                 subtitle=f"{t.discipline.upper()} — {t.description}",
                 trailing="Open",
+                row_id=t.id,
+                registry=reg,
+                handlers={
+                    "open": lambda rid, _e: _open_template(str(rid)),
+                    "copy_id": _copy_id,
+                    "rename": _stub("Rename template"),
+                    "duplicate": _stub("Duplicate template"),
+                    "delete": _stub("Delete template"),
+                },
                 on_click=lambda _e, tid=t.id: _open_template(tid),
             )
             for t in list_templates()
@@ -116,6 +156,7 @@ def build_home_page(store: PersistencePort, *, open_studio: OpenStudio) -> ft.Co
             projects_host,
             ft.Text("Starter templates", size=16, weight=ft.FontWeight.W_600),
             gallery_host,
+            status,
         ],
     )
 

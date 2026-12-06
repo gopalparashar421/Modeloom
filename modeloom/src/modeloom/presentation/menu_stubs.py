@@ -30,23 +30,24 @@ MENU_STUBS: tuple[MenuStub, ...] = (
     MenuStub(
         "Edit",
         (
-            MenuStubItem("Undo (soon)"),
-            MenuStubItem("Redo (soon)"),
-            MenuStubItem("Delete (soon)"),
+            # Live items come from CommandRegistry when shell passes registry=.
+            MenuStubItem("Undo"),
+            MenuStubItem("Redo"),
+            MenuStubItem("Delete"),
         ),
     ),
     MenuStub(
         "View",
         (
-            MenuStubItem("Zoom fit (soon)"),
+            MenuStubItem("Zoom fit"),
             MenuStubItem("Toggle library (soon)"),
         ),
     ),
     MenuStub(
         "Run",
         (
-            MenuStubItem("Run pipeline (soon)"),
-            MenuStubItem("Cancel run (soon)"),
+            MenuStubItem("Run pipeline"),
+            MenuStubItem("Cancel run"),
         ),
     ),
     MenuStub(
