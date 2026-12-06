@@ -11,9 +11,24 @@ from dotenv import load_dotenv
 from modeloom.application.backend_health import BackendHealth
 from modeloom.application.health_probes import refresh_backend_health
 from modeloom.application.logging_config import configure_logging, log_event
+from modeloom.infrastructure.persistence.port import PersistencePort
+from modeloom.infrastructure.persistence.postgres_adapter import PostgresPersistence
+from modeloom.infrastructure.persistence.unavailable import UnavailablePersistence
 from modeloom.presentation.shell import build_shell
 
 logger = logging.getLogger("modeloom")
+
+
+def open_app_store(health: BackendHealth) -> PersistencePort:
+    """Open Postgres when reachable; otherwise unavailable stub so the shell still boots."""
+    try:
+        store = PostgresPersistence.from_env()
+        store.list_projects()  # force a real connection before handing to UI
+        return store
+    except Exception:
+        logger.exception("Postgres persistence unavailable at startup")
+        health.refresh_from_flags(postgres_ok=False, redis_ok=health.redis_ok)
+        return UnavailablePersistence()
 
 
 def main(page: ft.Page) -> None:
@@ -26,7 +41,8 @@ def main(page: ft.Page) -> None:
     except Exception:
         logger.exception("Backend health probe failed")
         health.refresh_from_flags(postgres_ok=False, redis_ok=False)
-    build_shell(page, health)
+    store = open_app_store(health)
+    build_shell(page, health, store)
     session_id = getattr(page.session, "id", None) or id(page.session)
     log_event(logger, "app_started", flet_version=ft.__version__, session_id=session_id)
 

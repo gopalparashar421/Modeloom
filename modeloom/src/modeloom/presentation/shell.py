@@ -8,12 +8,21 @@ import flet as ft
 import flet_shadcn_ui as shad
 
 from modeloom.application.backend_health import BackendHealth
+from modeloom.application.studio_session import StudioSession
+from modeloom.infrastructure.persistence.port import PersistencePort
 from modeloom.presentation.health_chrome import (
     health_icon_view,
     semantics_chrome_enabled,
     semantics_toggle_tooltip,
 )
 from modeloom.presentation.menu_stubs import MENU_STUBS
+from modeloom.presentation.pages import (
+    build_datasets_page,
+    build_deployments_page,
+    build_home_page,
+    build_registry_page,
+    build_settings_page,
+)
 from modeloom.presentation.routes import ROUTE_LABELS, AppRoute, resolve_app_route
 from modeloom.presentation.shadcn_menus import build_menubar
 from modeloom.presentation.studio.page import build_studio_page
@@ -42,31 +51,11 @@ _NAV_ICONS: dict[AppRoute, object] = {
 }
 
 
-def _placeholder(title: str) -> ft.Control:
-    return shad.Card(
-        content=ft.Container(
-            expand=True,
-            padding=Tokens.space_lg,
-            content=ft.Column(
-                controls=[
-                    ft.Text(title, size=22, weight=ft.FontWeight.W_600),
-                    ft.Text(
-                        "Placeholder — feature plan will fill this page.",
-                        color=Tokens.text_muted,
-                    ),
-                ]
-            ),
-        )
-    )
-
-
-def _page_for(route: AppRoute) -> ft.Control:
-    if route is AppRoute.STUDIO:
-        return build_studio_page()
-    return _placeholder(ROUTE_LABELS[route])
-
-
-def build_shell(page: ft.Page, health: BackendHealth) -> None:
+def build_shell(
+    page: ft.Page,
+    health: BackendHealth,
+    store: PersistencePort,
+) -> None:
     page.title = "Modeloom"
     page.theme_mode = ft.ThemeMode.DARK
     page.bgcolor = Tokens.bg
@@ -80,6 +69,46 @@ def build_shell(page: ft.Page, health: BackendHealth) -> None:
     # - Theme around InteractiveViewer broke Stack positioning (edges bleed)
     # Shadcn controls still use SLATE dark via page.theme_mode (package default).
     # Menubar is ft.MenuBar — shad.Menubar laid submenus in-flow (~200px gap).
+
+    studio_session: dict[str, StudioSession | None] = {"session": None}
+
+    def open_studio(session: StudioSession) -> None:
+        studio_session["session"] = session
+        page.navigate(AppRoute.STUDIO.value)
+
+    def _page_for(route: AppRoute) -> ft.Control:
+        if route is AppRoute.HOME:
+            return build_home_page(store, open_studio=open_studio)
+        if route is AppRoute.STUDIO:
+            return build_studio_page(session=studio_session["session"])
+        if route is AppRoute.DATASETS:
+            return build_datasets_page(store, page=page)
+        if route is AppRoute.REGISTRY:
+            return build_registry_page(store)
+        if route is AppRoute.DEPLOYMENTS:
+            return build_deployments_page()
+        if route is AppRoute.SETTINGS:
+            return build_settings_page(store, health)
+        # Experiments still Plan 007
+        return shad.Card(
+            content=ft.Container(
+                expand=True,
+                padding=Tokens.space_lg,
+                content=ft.Column(
+                    controls=[
+                        ft.Text(
+                            ROUTE_LABELS[route],
+                            size=22,
+                            weight=ft.FontWeight.W_600,
+                        ),
+                        ft.Text(
+                            "Placeholder — Plan 007 fills Experiments analytics.",
+                            color=Tokens.text_muted,
+                        ),
+                    ]
+                ),
+            )
+        )
 
     content_host = ft.Container(
         expand=True,
