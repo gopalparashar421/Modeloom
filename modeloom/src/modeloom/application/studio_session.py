@@ -226,6 +226,14 @@ class StudioSession:
     def mark_saved(self) -> None:
         self.dirty = False
 
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._redo)
+
     def undo(self) -> None:
         if not self._undo:
             raise StudioSessionError("nothing to undo")
@@ -239,6 +247,81 @@ class StudioSession:
         self._undo.append(self._snapshot())
         snap = self._redo.pop()
         self._restore(snap)
+
+    def duplicate_node(self, node_id: str) -> GraphNode:
+        src = self._require_node(node_id)
+        self._push_undo()
+        new_id = f"{src.type_id}-{uuid.uuid4().hex[:8]}"
+        subgraph_id: str | None = None
+        if src.compound and src.subgraph_id:
+            old_sg = self.graph.subgraphs.get(src.subgraph_id)
+            if old_sg is not None:
+                subgraph_id = f"sg-{new_id}"
+                dumped = old_sg.model_dump(mode="json")
+                dumped["id"] = subgraph_id
+                self.graph.subgraphs[subgraph_id] = GraphDocument.model_validate(dumped)
+        node = self.current_graph.add_node(
+            id=new_id,
+            type_id=src.type_id,
+            title=f"{src.title} copy",
+            inputs=dict(src.inputs),
+            outputs=dict(src.outputs),
+            compound=src.compound,
+            subgraph_id=subgraph_id,
+            params=dict(src.params),
+        )
+        node.x = (src.x or 0.0) + 40.0
+        node.y = (src.y or 0.0) + 40.0
+        self.dirty = True
+        self.select_node(new_id)
+        return node
+
+    def rename_node(self, node_id: str, title: str) -> None:
+        cleaned = title.strip()
+        if not cleaned:
+            raise StudioSessionError("title required")
+        self._push_undo()
+        self._require_node(node_id).title = cleaned
+        self.dirty = True
+
+    def delete_node(self, node_id: str) -> None:
+        self.select_node(node_id)
+        self.delete_selection()
+
+    def delete_edge(self, edge_id: str) -> None:
+        self.select_edge(edge_id)
+        self.delete_selection()
+
+    def disconnect_port(self, node_id: str, port_name: str) -> int:
+        self._require_node(node_id)
+        g = self.current_graph
+        before = len(g.edges)
+        remaining = [
+            e
+            for e in g.edges
+            if not (
+                (e.source_node == node_id and e.source_port == port_name)
+                or (e.target_node == node_id and e.target_port == port_name)
+            )
+        ]
+        removed = before - len(remaining)
+        if removed == 0:
+            raise StudioSessionError("no connections on port")
+        self._push_undo()
+        g.edges = remaining
+        if self.selected_edge_id and not any(e.id == self.selected_edge_id for e in g.edges):
+            self.selected_edge_id = None
+        self.dirty = True
+        return removed
+
+    def toggle_node_enabled(self, node_id: str) -> bool:
+        """Toggle UI-only ``params['_enabled']`` (default True). Returns new state."""
+        node = self._require_node(node_id)
+        self._push_undo()
+        current = bool(node.params.get("_enabled", True))
+        node.params["_enabled"] = not current
+        self.dirty = True
+        return not current
 
     # --- internals --------------------------------------------------------------
 
