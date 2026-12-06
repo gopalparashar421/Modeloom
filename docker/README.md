@@ -1,13 +1,20 @@
 # Docker / first-run
 
-`docker compose` at the **repo root** is the primary way to run Modeloom (ADR-001 / ADR-014). Containers talk over **Docker DNS** (`postgres`, `redis`) — not `127.0.0.1`.
+## Product vs interim
 
-## Stack
+| Path | Status |
+|------|--------|
+| **Product (target):** first-run **onboarding** — BYO Postgres URL *or* create-database; app starts **Redis + workers** via the **Docker SDK for Python** (ADR-015 / roadmap E10) | Planned |
+| **Interim (today):** `docker compose` at the **repo root** for developers — Postgres + Redis + app | Current |
+
+Once E10 lands, Compose is expected to shrink toward **app image / optional dev services**; product Redis/workers lifecycle moves into the app. In-stack Compose services still talk over **Docker DNS** (`postgres`, `redis`) — not `127.0.0.1`.
+
+## Stack (interim Compose)
 
 | Service | Role |
 |---------|------|
-| `postgres` | Durable metadata — `postgres:18-alpine` (volume at `/var/lib/postgresql`) |
-| `redis` | Celery / run-event broker — `redis:8-alpine` (ADR-007) |
+| `postgres` | Durable metadata — `postgres:18-alpine` (volume at `/var/lib/postgresql`); **dev convenience** until onboarding owns DB connection |
+| `redis` | Celery / run-event broker — `redis:8-alpine` (ADR-007); **product target:** app-started via Docker SDK |
 | `app` | Flet web UI; entrypoint runs `alembic upgrade head` then serves |
 
 Migrating from Postgres &lt;18: recreate the `modeloom_pgdata` volume (seed is idempotent). PG18 will not start against an old `.../data` mount.

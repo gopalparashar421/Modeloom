@@ -1,6 +1,8 @@
-# Modeloom local stack — Docker Compose is the primary entrypoint (ADR-001 / ADR-014).
-# Postgres + Redis + Flet web app. Optional repo-root `.env` for host ports.
-# In-stack URLs use Docker DNS (postgres, redis) — not 127.0.0.1.
+# Modeloom local stack — INTERIM developer entrypoint (ADR-001 / ADR-014 / ADR-015).
+# Product target: onboarding owns Postgres (BYO URL or create-database); app starts
+# Redis + workers via Docker SDK. This file keeps Postgres + Redis + app for now;
+# expect Compose to shrink toward app (+ optional dev services) once E10 lands.
+# Optional repo-root `.env` for host ports. In-stack URLs use Docker DNS — not 127.0.0.1.
 name: modeloom
 
 services:
@@ -45,9 +47,8 @@ services:
         required: false
     environment:
       # Always Docker DNS inside the stack — do not inherit a host DATABASE_URL
-      # (e.g. 127.0.0.1:5433 from local pytest).
-      # This compose file will keep only the app service and keep postgres and redis for dev compose only once onboarding page is created
-      # Database URLs will be removed from here. The user will provide connection URLs initially during onboarding and they can allow more than one database connections for storing models.
+      # (e.g. 127.0.0.1:5433 from local pytest). Interim only: after E10 onboarding,
+      # app DATABASE_URL comes from BYO URL or create-database (multi-DB later).
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-modeloom}:${POSTGRES_PASSWORD:-modeloom}@postgres:5432/${POSTGRES_DB:-modeloom}
       REDIS_URL: redis://redis:6379/0
       MODELOOM_PORT: ${MODELOOM_PORT:-8550}

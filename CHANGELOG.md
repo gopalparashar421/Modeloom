@@ -14,6 +14,9 @@ see "Releasing" in `CONTRIBUTING.md`.
 
 ### Added
 
+- First-run onboarding direction (roadmap E10 / ADR-015): BYO Postgres
+  connection URL or create-database; app-managed Redis and workers via the
+  Docker SDK for Python (Compose remains interim for developers).
 - Project foundation: product roadmap (`ROADMAP.md`) and architecture
   (`AGENTS.md`) for a local-first, visual ML/DL/RL pipeline app built with
   Flet — expandable compound nodes (depth ≤ 2), a schema-driven node catalog,

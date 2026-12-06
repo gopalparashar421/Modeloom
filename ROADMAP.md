@@ -20,9 +20,10 @@ Modeloom is a local-first, open-source [Flet](http://flet.dev/) application. Its
 
 ### Product constraints (all releases until revisited)
 
-- Solo/local use first; open-source audience of technical ML practitioners. No multi-user, no third-party cloud. Backend infrastructure is **self-hosted on the user's machine via Docker Compose** (Postgres for persistence via Alembic/SQLModel/psycopg, Redis for background tasks) — data never leaves that machine. See AGENTS.md ADR-014.
+- Solo/local use first; open-source audience of technical ML practitioners. No multi-user, no third-party cloud. Data never leaves the user's machine.
+- **First-run onboarding owns backend bring-up:** the app uses the **Docker SDK for Python** to start its own **Redis** and **background workers**. For Postgres, the user either pastes a **connection URL** or **creates a database** during onboarding — not a mandatory hand-started full Compose stack. See AGENTS.md ADR-001 / ADR-007 / ADR-014 / ADR-015.
 - UI before engine: prove look, feel, and canvas interaction before real execution exists.
-- Beginner-friendliness comes from guidance (tooltips, readable graphs, starter templates), not from hiding depth.
+- Beginner-friendliness comes from guidance (tooltips, readable graphs, starter templates, first-run onboarding), not from hiding depth.
 - Saying no, permanently until user revisits: guided step-by-step tours, beginner/expert mode toggle, nesting deeper than 2 levels, light theme.
 
 ---
@@ -42,6 +43,7 @@ Target dates are intentionally **TBD — user sets dates**. Sequence is by depen
 | ID | Epic | Priority | Status |
 |----|------|----------|--------|
 | E1 | A welcoming front door | Must | Proposed |
+| E10 | First-run onboarding (DB + app-managed Redis/workers) | Must | Proposed |
 | E2 | The expandable canvas (Studio) | Must | Proposed |
 | E3 | Configuring nodes without code | Must | Proposed |
 | E4 | Three starter templates (ML / DL / RL) | Must | Proposed |
@@ -54,9 +56,16 @@ Target dates are intentionally **TBD — user sets dates**. Sequence is by depen
 **E1 — A welcoming front door**
 - User story: As a solo practitioner opening Modeloom, I land on a home that shows my recent projects, offers me a starter template, or lets me start blank — so I never stare at an empty canvas wondering what's next.
 - Business value: First impression decides whether GitHub visitors become users; template-first entry is the beginner strategy.
-- Dependencies: None (entry point).
-- Acceptance: A first-time user reaches an editable, pre-wired pipeline in ≤2 clicks; every entry route (recent / template / blank) is visibly present and functional as UI.
-- Constraints: Dark pro visual language from day one.
+- Dependencies: E10 (onboarding completed or skipped only when backend is already configured).
+- Acceptance: A first-time user reaches an editable, pre-wired pipeline in ≤2 clicks after setup; every entry route (recent / template / blank) is visibly present and functional as UI.
+- Constraints: Dark pro visual language from day one; Home is not a substitute for first-run backend setup.
+
+**E10 — First-run onboarding (DB + app-managed Redis/workers)**
+- User story: As a first-time user, I complete an onboarding screen that connects Modeloom to Postgres (I paste my own connection URL **or** create a database there) and lets the app bring up Redis and background workers itself — so I can reach Home without hand-assembling a multi-service stack in a terminal.
+- Business value: Removes the #1 open-source friction (Docker Compose as a ritual); matches "local-first" with app-owned ops instead of documenting ops.
+- Dependencies: Docker Engine available on the machine (Docker Desktop / equivalent); Postgres reachable once the user chooses URL or create-database.
+- Acceptance: First launch with no saved config shows onboarding before Home; user can finish via **bring-your-own `DATABASE_URL`** *or* **create a database**; on success the app starts Redis and workers via the **Docker SDK for Python** and persists the chosen DB connection for later launches; failure states explain what blocked bring-up (Docker down, bad URL, create failed) with a clear retry path — not a silent "explore anyway" mode.
+- Constraints: Onboarding is setup, not a product tour; Redis and workers are app-managed (not user-piped); multi-DB / extra model-store URLs may extend later but v0.1 acceptance is one working app database + managed Redis/workers.
 
 **E2 — The expandable canvas (Studio)**
 - User story: As a practitioner, I arrange nodes freely on a canvas, wire outputs to inputs, and open any compound node to see/edit its atomic steps inside — so a pipeline is readable at a glance and deep when I need depth.
@@ -84,7 +93,7 @@ Target dates are intentionally **TBD — user sets dates**. Sequence is by depen
 - Business value: Balanced depth (Studio deepest, supporting pages medium/light) is what makes screenshots and first sessions feel complete.
 - Dependencies: E1, E4 (template content seeds the story).
 - Acceptance: Stub content is mutually consistent (same project/dataset/model names across pages); navigation is persistent; no page is an empty placeholder.
-- Constraints: Execution data is stub/simulated in v0.1 (no training runs), but the persistence foundation is real: projects are saved/loaded through the self-hosted Postgres backend (ADR-014) so Home/Recents survive restarts; seeded demo content and real user projects are visibly distinguishable.
+- Constraints: Execution data is stub/simulated in v0.1 (no training runs), but the persistence foundation is real: projects are saved/loaded through the onboarding-configured Postgres backend (ADR-014 / E10) so Home/Recents survive restarts; seeded demo content and real user projects are visibly distinguishable.
 
 **E6 — A run that *feels* real (simulated)**
 - User story: As a practitioner, I press Run/Train and see believable states, progress, logs, and resulting run entries — so I can judge whether this workflow would work for me before the engine exists.
@@ -111,10 +120,10 @@ Target dates are intentionally **TBD — user sets dates**. Sequence is by depen
 - User story: As a solo user, I install Modeloom lean, then open **Settings → Dependencies** and install just the framework packs I need (ML, DL, RL, Tuning, Versioning, Deploy) with visible progress — so I'm not downloading gigabytes for frameworks I'll never touch.
 - Business value: This is the open-source install story: tiny first download, honest disk usage, and a setup flow a beginner can complete without a terminal.
 - Dependencies: E5 (Settings host page). Pack definitions come from the grouped optional dependencies in `modeloom/pyproject.toml` (see AGENTS.md → Dependency Decisions).
-- Acceptance (v0.1 UI): The Dependencies page lists every pack with description, approx. size, installed/missing status, and Install/Upgrade/Remove actions with simulated progress + log output; Core (all always-installed Core deps from `pyproject.toml`: Flet stack, Celery, Redis client, `alembic`, `sqlmodel`, `psycopg[binary]`, `pydantic`, `python-dotenv`, `networkx`) is shown as always-installed and non-removable; Redis *server* and Postgres are shown as separate health-checked compose services (required for a healthy app — ADR-007), never disguised as pip installs. Real pack installation lands with real execution in v0.2.
+- Acceptance (v0.1 UI): The Dependencies page lists every pack with description, approx. size, installed/missing status, and Install/Upgrade/Remove actions with simulated progress + log output; Core (all always-installed Core deps from `pyproject.toml`: Flet stack, Celery, Redis client, Docker SDK client, `alembic`, `sqlmodel`, `psycopg[binary]`, `pydantic`, `python-dotenv`, `networkx`) is shown as always-installed and non-removable; Redis *server* / workers health reflects **app-managed containers** (E10 / ADR-007), and Postgres health reflects the **onboarding-chosen connection** — never disguised as pip installs. Real pack installation lands with real execution in v0.2.
 - Constraints: Only curated packs from the project's own dependency groups — no free-text "install any package" box in v1 (arbitrary installs are a security and support trap; revisit later with explicit warnings). Installing must never block or freeze the UI.
 
-**Exit criteria for v0.1:** A user who has never seen Modeloom can open a template, restyle/rearrange its pipeline, expand a node, change parameters, simulate a run, and find the resulting run — unaided.
+**Exit criteria for v0.1:** A user who has never seen Modeloom can complete onboarding (BYO DB URL or create-database; Redis/workers brought up by the app), open a template, restyle/rearrange its pipeline, expand a node, change parameters, simulate a run, and find the resulting run — unaided.
 
 ---
 
@@ -129,7 +138,7 @@ Epics (outcome form; detailed stories at planning time):
 - **Saved model out:** As a user, a trained model lands in the Model Registry as a real local artifact I can reload.
 
 New in this release:
-- **Background execution (Celery + Redis):** Heavy work (training, evaluation, optimization trials, deployment builds) runs as background tasks, never in the UI. The app queues a run, the UI stays fully usable, and progress/logs stream back live; a run can be cancelled from Studio or Experiments. The user story: "I start training, keep editing my next pipeline, and get told when it's done." Redis (with Postgres) is part of the always-required compose stack — if it's down the app is unhealthy and guides `docker compose up` (E9 health; ADR-007).
+- **Background execution (Celery + Redis):** Heavy work (training, evaluation, optimization trials, deployment builds) runs as background tasks, never in the UI. The app queues a run, the UI stays fully usable, and progress/logs stream back live; a run can be cancelled from Studio or Experiments. The user story: "I start training, keep editing my next pipeline, and get told when it's done." Redis and workers are **app-started via the Docker SDK** after onboarding (E10); Postgres comes from the user's onboarding choice (BYO URL or create-database). If Redis/workers/DB are down, the app is unhealthy and guides recovery through onboarding/Settings health — not a bare `docker compose up` ritual as the only path (ADR-007).
 - **Real dependency installation:** Settings → Dependencies (E9) actually installs/upgrades/removes the curated packs, with streamed logs, so the ML pack needed here can be fetched from inside the app.
 
 Acceptance (release-level): The v0.1 scikit-learn starter, pointed at a user CSV, trains and registers a model with no code written by the user; re-running with different params produces a second, distinguishable run; closing/reopening the pipeline view mid-run loses neither the run nor its progress.
@@ -170,7 +179,7 @@ Acceptance: The TorchRL starter trains on a standard environment with live rewar
 
 ### Later / unsequenced (candidates, not commitments)
 
-- **Bring-your-own backend resources** — Settings (or a first-run onboarding flow) for connection URLs so users can point Modeloom at their own Postgres/Redis instead of only the bundled Compose stack. Out of scope for v0.1 (Compose remains the sole supported entrypoint); schedule after the default stack is proven.
+- **Multiple database connections** — beyond the single app DB from E10, allow additional connection URLs (e.g. for model/artifact stores) managed from Settings. Depends on E10 shipping first.
 - **Author your own compound nodes** ("group into node") — the v2 delight deferred from v0.1.
 - **In-app AI assistant (BYO OpenAI-compatible)** — Top-right chat entry; Settings holds API base URL + provider/key for any OpenAI-compatible endpoint. If unset, chat shows a clear setup message and a button to Settings. Local-first: keys stay on-machine; no Modeloom-hosted LLM. Schedule after Settings host (E5/E9) exists; do not block canvas polish.
 - **Project docs site (Docusaurus)** — Separate docs/tutorials site for the application (not in-app tours — those stay rejected). Can proceed in parallel with app plans; no runtime dependency on the Flet process.
@@ -201,9 +210,10 @@ Acceptance: The TorchRL starter trains on a standard environment with live rewar
 
 | Workstream | Status | Notes |
 |------------|--------|-------|
-| E1–E9 (v0.1 UI) | In progress | Plans 002–004 foundation/studio/inspector landed in git; Plan 011 shell polish → test gate → shadcn; Plan 012 ORM (ADR-014 revise) next after 011 Phase A |
+| E1–E9 + E10 (v0.1 UI) | In progress | Plans 002–004 foundation/studio/inspector landed; Plan 011/012 in flight; **E10 onboarding** (BYO DB URL or create-database; Docker SDK for Redis/workers) is now Must for v0.1 — plan next |
 | Plan 011 | Active | Phase A: URL nav, health icon, node offset, library groups, menu stubs → **user test** → Phase B: `flet-shadcn-ui` |
 | Plan 012 | In Progress | Drop asyncpg; single psycopg + SQLModel ORM path (revises ADR-014 dual-driver) |
+| E10 onboarding | Proposed | First-run screen + app-managed Redis/workers; supersedes compose-only first-run as product entry |
 | E7 / Plan 008 | Queued after 011 | Context menus + keyboard/multi-select |
 | AI chat / Docusaurus | Later | See Later epics; AI after Settings host |
 
