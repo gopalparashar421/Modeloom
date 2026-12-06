@@ -6,8 +6,8 @@ from typing import Protocol
 
 DEFAULT_ORIGIN_X = 200.0
 DEFAULT_ORIGIN_Y = 200.0
-DEFAULT_OFFSET_X = 10.0
-DEFAULT_OFFSET_Y = 10.0
+DEFAULT_OFFSET_X = 40.0
+DEFAULT_OFFSET_Y = 40.0
 
 
 class _HasXY(Protocol):
