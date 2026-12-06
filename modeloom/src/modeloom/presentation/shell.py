@@ -19,6 +19,7 @@ from modeloom.presentation.menu_stubs import MENU_STUBS
 from modeloom.presentation.pages import (
     build_datasets_page,
     build_deployments_page,
+    build_experiments_page,
     build_home_page,
     build_registry_page,
     build_settings_page,
@@ -26,6 +27,7 @@ from modeloom.presentation.pages import (
 from modeloom.presentation.routes import ROUTE_LABELS, AppRoute, resolve_app_route
 from modeloom.presentation.shadcn_menus import build_menubar
 from modeloom.presentation.studio.page import build_studio_page
+from modeloom.presentation.studio.run_chrome import empty_run_state
 from modeloom.presentation.theme import Tokens
 
 _COLOR_BY_KEY = {
@@ -71,6 +73,7 @@ def build_shell(
     # Menubar is ft.MenuBar — shad.Menubar laid submenus in-flow (~200px gap).
 
     studio_session: dict[str, StudioSession | None] = {"session": None}
+    run_state: dict = empty_run_state()
 
     def open_studio(session: StudioSession) -> None:
         studio_session["session"] = session
@@ -80,7 +83,12 @@ def build_shell(
         if route is AppRoute.HOME:
             return build_home_page(store, open_studio=open_studio)
         if route is AppRoute.STUDIO:
-            return build_studio_page(session=studio_session["session"])
+            return build_studio_page(
+                session=studio_session["session"],
+                store=store,
+                health=health,
+                run_state=run_state,
+            )
         if route is AppRoute.DATASETS:
             return build_datasets_page(store, page=page)
         if route is AppRoute.REGISTRY:
@@ -89,24 +97,17 @@ def build_shell(
             return build_deployments_page()
         if route is AppRoute.SETTINGS:
             return build_settings_page(store, health)
-        # Experiments still Plan 007
+        if route is AppRoute.EXPERIMENTS:
+            sess = studio_session["session"]
+            return build_experiments_page(
+                store,
+                project_id=sess.project_id if sess is not None else None,
+            )
         return shad.Card(
             content=ft.Container(
                 expand=True,
                 padding=Tokens.space_lg,
-                content=ft.Column(
-                    controls=[
-                        ft.Text(
-                            ROUTE_LABELS[route],
-                            size=22,
-                            weight=ft.FontWeight.W_600,
-                        ),
-                        ft.Text(
-                            "Placeholder — Plan 007 fills Experiments analytics.",
-                            color=Tokens.text_muted,
-                        ),
-                    ]
-                ),
+                content=ft.Text(ROUTE_LABELS[route], size=22, weight=ft.FontWeight.W_600),
             )
         )
 

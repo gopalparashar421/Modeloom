@@ -11,6 +11,7 @@ import flet_shadcn_ui as shad
 from modeloom.application.create_project import create_empty_project
 from modeloom.application.open_project import open_project
 from modeloom.application.open_template import open_template
+from modeloom.application.run_analytics import recent_activity_points
 from modeloom.application.studio_session import StudioSession
 from modeloom.domain.templates import list_templates
 from modeloom.infrastructure.persistence.port import PersistencePort
@@ -79,11 +80,38 @@ def build_home_page(store: PersistencePort, *, open_studio: OpenStudio) -> ft.Co
         on_click=_new_project,
     )
 
+    activity = recent_activity_points(store.list_runs(), limit=5)
+    if activity:
+        activity_block: ft.Control = ft.Column(
+            spacing=2,
+            tight=True,
+            controls=[
+                ft.Text(
+                    "Recent run activity (list, simulated)", size=16, weight=ft.FontWeight.W_600
+                ),
+                *[
+                    ft.Text(
+                        f"{a['name']} · {a['status']} · acc {a['accuracy']:.2f}",
+                        size=12,
+                        color=Tokens.text_muted,
+                    )
+                    for a in activity
+                ],
+            ],
+        )
+    else:
+        activity_block = ft.Text(
+            "No recent run activity yet — simulate a run from Studio.",
+            size=12,
+            color=Tokens.text_muted,
+        )
+
     body = ft.Column(
         expand=True,
         spacing=Tokens.space_lg,
         scroll=ft.ScrollMode.AUTO,
         controls=[
+            activity_block,
             ft.Text("Recent projects", size=16, weight=ft.FontWeight.W_600),
             projects_host,
             ft.Text("Starter templates", size=16, weight=ft.FontWeight.W_600),

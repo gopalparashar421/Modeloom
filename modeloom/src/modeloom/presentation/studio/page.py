@@ -1,24 +1,39 @@
-"""Studio page — shadcn chrome + Composition A canvas (Plans 003/004/011)."""
+"""Studio page — shadcn chrome + Composition A canvas (Plans 003/004/011/007)."""
 
 from __future__ import annotations
 
 import contextlib
+from typing import Any
 
 import flet as ft
 import flet_shadcn_ui as shad
 
+from modeloom.application.backend_health import BackendHealth
 from modeloom.application.studio_session import StudioSession, StudioSessionError
 from modeloom.domain.catalog import NODE_CATALOG
 from modeloom.domain.templates import get_template, load_template_graph
+from modeloom.infrastructure.persistence.port import PersistencePort
 from modeloom.presentation.inspector.panel import InspectorPanel
 from modeloom.presentation.studio.canvas_viewport import CanvasViewport
 from modeloom.presentation.studio.library import filter_catalog, group_catalog_by_category
+from modeloom.presentation.studio.run_chrome import (
+    build_run_log_panel,
+    empty_run_state,
+    paint_run_logs,
+    wire_run_controls,
+)
 from modeloom.presentation.theme import Tokens
 
 _DEFAULT_TEMPLATE_ID = "tmpl-sklearn-iris"
 
 
-def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
+def build_studio_page(
+    *,
+    session: StudioSession | None = None,
+    store: PersistencePort | None = None,
+    health: BackendHealth | None = None,
+    run_state: dict[str, Any] | None = None,
+) -> ft.Control:
     """Build Studio. Pass ``session`` from ``open_template`` (Home gallery / Plan 006)."""
     if session is None:
         meta = get_template(_DEFAULT_TEMPLATE_ID)
@@ -27,16 +42,23 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
             graph=load_template_graph(_DEFAULT_TEMPLATE_ID),
         )
     studio = session
+    state = run_state if run_state is not None else empty_run_state()
 
     crumb = ft.Text("", size=13, color=Tokens.text_muted)
     dirty = ft.Text("", size=12, color=Tokens.warn)
     selected = ft.Text("", size=12, color=Tokens.text_muted)
+    run_status = ft.Text(
+        f"Run: {state.get('lifecycle', 'idle')}",
+        size=12,
+        color=Tokens.text_muted,
+    )
     search = shad.Input(
         placeholder="Search nodes",
         width=200,
         on_change=lambda e: refresh_library(),
     )
     library_host = ft.Column(spacing=4, scroll=ft.ScrollMode.AUTO, expand=True)
+    log_host = ft.ListView(expand=True, spacing=2, auto_scroll=True)
 
     def paint_chrome() -> None:
         crumb.value = " > ".join(studio.breadcrumb)
@@ -44,10 +66,14 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
         dirty.color = Tokens.warn if studio.dirty else Tokens.ok
         sel = studio.selected_node_id or studio.selected_edge_id or "-"
         selected.value = f"Selected: {sel}"
+        run_status.value = f"Run: {state.get('lifecycle', 'idle')}"
+        if state.get("run_id"):
+            run_status.value += f" · {state['run_id']}"
         with contextlib.suppress(RuntimeError):
             crumb.update()
             dirty.update()
             selected.update()
+            run_status.update()
 
     def on_session_changed() -> None:
         paint_chrome()
@@ -62,11 +88,24 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
         except StudioSessionError as exc:
             viewport.set_status(str(exc))
 
-    viewport = CanvasViewport(studio, on_changed=on_session_changed)
+    viewport = CanvasViewport(
+        studio,
+        on_changed=on_session_changed,
+        node_statuses=dict(state.get("node_statuses") or {}),
+    )
     inspector = InspectorPanel(
         studio,
         on_changed=paint_chrome,
         on_expand=on_expand_from_inspector,
+    )
+    run_btn, cancel_btn = wire_run_controls(
+        studio=studio,
+        store=store,
+        health=health,
+        state=state,
+        viewport=viewport,
+        log_host=log_host,
+        paint_chrome=paint_chrome,
     )
 
     def refresh_library(_e: object | None = None) -> None:
@@ -148,10 +187,8 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
 
     refresh_library()
     paint_chrome()
+    paint_run_logs(log_host, state)
 
-    # Explicit widths for library + canvas — InteractiveViewer(world 2400x1600)
-    # as an expand child still forces Row overflow on Flet web. Inspector lives
-    # in a right Sheet (not a Row sibling). Size canvas from body on_size_change.
     lib_w = 220.0
     ins_sheet_w = 320.0
 
@@ -170,7 +207,6 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
         ),
     )
     canvas_panel = ft.Container(
-        # Narrow until body_host reports size.
         width=120,
         clip_behavior=ft.ClipBehavior.HARD_EDGE,
         bgcolor=Tokens.surface,
@@ -178,13 +214,14 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
             expand=True,
             spacing=0,
             controls=[
-                viewport.root,
+                ft.Container(expand=True, content=viewport.root),
                 ft.Container(
                     height=28,
                     padding=ft.Padding.symmetric(horizontal=Tokens.space_sm),
                     bgcolor=Tokens.surface,
                     content=viewport.status_text,
                 ),
+                build_run_log_panel(log_host),
             ],
         ),
     )
@@ -212,7 +249,6 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
     inspector_sheet = shad.Sheet(
         side=shad.SheetSide.RIGHT,
         title="Inspector",
-        # Stay open on outside click — close via the toolbar toggle.
         modal=True,
         content=inspector_body,
     )
@@ -272,6 +308,7 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
                 crumb,
                 dirty,
                 selected,
+                run_status,
                 shad.Button(
                     content="Undo",
                     variant=shad.ButtonVariant.GHOST,
@@ -296,6 +333,8 @@ def build_studio_page(*, session: StudioSession | None = None) -> ft.Control:
                     size=shad.ButtonSize.SM,
                     on_click=on_save,
                 ),
+                run_btn,
+                cancel_btn,
                 ft.Container(expand=True),
                 inspector_btn,
             ],

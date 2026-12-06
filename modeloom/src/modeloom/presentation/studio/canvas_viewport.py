@@ -30,9 +30,11 @@ class CanvasViewport:
         session: StudioSession,
         *,
         on_changed: Callable[[], None] | None = None,
+        node_statuses: dict[str, str] | None = None,
     ) -> None:
         self._session = session
         self._on_changed = on_changed
+        self._node_statuses: dict[str, str] = node_statuses if node_statuses is not None else {}
         self._node_controls: dict[str, ft.GestureDetector] = {}
         self._edge_canvas = cv.Canvas(width=WORLD_W, height=WORLD_H, shapes=[])
         # Match spike Composition A: sized world Stack + InteractiveViewer(expand).
@@ -89,13 +91,19 @@ class CanvasViewport:
         with contextlib.suppress(RuntimeError):
             self._status.update()
 
+    def set_node_statuses(self, statuses: dict[str, str]) -> None:
+        self._node_statuses = dict(statuses)
+        self.rebuild()
+
     def _set_status(self, msg: str) -> None:
         self.set_status(msg)
 
     def _build_node_control(self, node: GraphNode) -> ft.GestureDetector:
         selected = self._session.selected_node_id == node.id
         border = Tokens.accent if selected else Tokens.border
-        subtitle = "compound" if node.compound else "atomic"
+        kind = "compound" if node.compound else "atomic"
+        badge = self._node_statuses.get(node.id)
+        subtitle = f"{kind} · {badge}" if badge else kind
         expand_btn: ft.Control | None = None
         if node.compound:
             expand_btn = ft.TextButton(
