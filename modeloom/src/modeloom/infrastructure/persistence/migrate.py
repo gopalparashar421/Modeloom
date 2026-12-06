@@ -8,7 +8,10 @@ from pathlib import Path
 from alembic.config import Config
 
 from alembic import command
-from modeloom.infrastructure.persistence.db_urls import alembic_dsn
+from modeloom.infrastructure.persistence.db_urls import (
+    database_url_from_env,
+    require_database_url,
+)
 
 logger = logging.getLogger("modeloom.migrate")
 
@@ -21,7 +24,10 @@ def alembic_config_path() -> Path:
 
 def make_alembic_config(*, database_url: str | None = None) -> Config:
     cfg = Config(str(alembic_config_path()))
-    cfg.set_main_option("sqlalchemy.url", alembic_dsn(database_url))
+    url = (
+        require_database_url(database_url) if database_url is not None else database_url_from_env()
+    )
+    cfg.set_main_option("sqlalchemy.url", url)
     return cfg
 
 

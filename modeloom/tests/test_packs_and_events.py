@@ -26,7 +26,7 @@ def test_core_packages_from_pyproject_tomllib() -> None:
     names = core_requirement_names()
     assert "flet" in names
     assert "sqlmodel" in names
-    assert "asyncpg" in names
+    assert "asyncpg" not in names  # Plan 012: sole driver is psycopg
     assert "psycopg" in names  # psycopg[binary] normalizes to psycopg
     assert "opentelemetry-api" in names
     assert "supabase" not in names

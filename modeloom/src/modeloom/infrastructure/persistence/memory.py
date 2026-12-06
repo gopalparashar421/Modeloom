@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from modeloom.infrastructure.persistence.errors import PersistenceError
 from modeloom.infrastructure.persistence.models import (
     DatasetRecord,
     ModelRecord,
@@ -16,6 +19,7 @@ class InMemoryPersistence:
         self._datasets: dict[str, DatasetRecord] = {}
         self._runs: dict[str, RunRecord] = {}
         self._models: dict[str, ModelRecord] = {}
+        self._app_state: dict[str, dict[str, Any]] = {}
 
     def save_project(self, project: ProjectRecord) -> None:
         self._projects[project.id] = project.model_copy(deep=True)
@@ -46,6 +50,8 @@ class InMemoryPersistence:
         return [m.model_copy(deep=True) for m in rows]
 
     def save_dataset(self, dataset: DatasetRecord) -> None:
+        if dataset.project_id not in self._projects:
+            raise PersistenceError(f"unknown project {dataset.project_id!r}")
         self._datasets[dataset.id] = dataset.model_copy(deep=True)
 
     def save_run(self, run: RunRecord) -> None:
@@ -53,3 +59,10 @@ class InMemoryPersistence:
 
     def save_model(self, model: ModelRecord) -> None:
         self._models[model.id] = model.model_copy(deep=True)
+
+    def get_app_state(self, key: str) -> dict[str, Any]:
+        value = self._app_state.get(key)
+        return dict(value) if value is not None else {}
+
+    def set_app_state(self, key: str, value: dict[str, Any]) -> None:
+        self._app_state[key] = dict(value)

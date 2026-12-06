@@ -5,23 +5,49 @@ from __future__ import annotations
 import logging
 import os
 
-import psycopg
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlmodel import Session
 
 from modeloom.application.backend_health import BackendHealth
-from modeloom.infrastructure.persistence.db_urls import asyncpg_dsn
+from modeloom.infrastructure.persistence.engine import make_engine
 
 logger = logging.getLogger("modeloom.health")
 
+_probe_engine: Engine | None = None
+_probe_dsn: str | None = None
+
+
+def reset_postgres_probe_engine() -> None:
+    """Drop the cached probe engine (tests / URL change)."""
+    global _probe_engine, _probe_dsn
+    if _probe_engine is not None:
+        _probe_engine.dispose()
+    _probe_engine = None
+    _probe_dsn = None
+
+
+def _postgres_probe_engine(dsn: str) -> Engine:
+    """Reuse one engine across probes; rebuild when DATABASE_URL changes."""
+    global _probe_engine, _probe_dsn
+    if _probe_engine is not None and _probe_dsn == dsn:
+        return _probe_engine
+    if _probe_engine is not None:
+        _probe_engine.dispose()
+    _probe_engine = make_engine(dsn, connect_timeout=3)
+    _probe_dsn = dsn
+    return _probe_engine
+
 
 def probe_postgres() -> bool:
-    """Sync probe via psycopg — safe to call from Flet's running asyncio loop."""
+    """Sync SQLModel probe — safe to call from Flet's running asyncio loop."""
     dsn = os.environ.get("DATABASE_URL", "").strip()
     if not dsn:
         return False
     try:
-        # asyncpg_dsn normalizes to postgresql:// which psycopg accepts.
-        with psycopg.connect(asyncpg_dsn(dsn), connect_timeout=3) as conn:
-            conn.execute("SELECT 1")
+        engine = _postgres_probe_engine(dsn)
+        with Session(engine) as session:
+            session.exec(text("SELECT 1"))
         return True
     except Exception:
         logger.debug("Postgres probe failed", exc_info=True)

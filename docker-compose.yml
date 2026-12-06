@@ -48,7 +48,7 @@ services:
       # (e.g. 127.0.0.1:5433 from local pytest).
       # This compose file will keep only the app service and keep postgres and redis for dev compose only once onboarding page is created
       # Database URLs will be removed from here. The user will provide connection URLs initially during onboarding and they can allow more than one database connections for storing models.
-      DATABASE_URL: postgresql://${POSTGRES_USER:-modeloom}:${POSTGRES_PASSWORD:-modeloom}@postgres:5432/${POSTGRES_DB:-modeloom}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-modeloom}:${POSTGRES_PASSWORD:-modeloom}@postgres:5432/${POSTGRES_DB:-modeloom}
       REDIS_URL: redis://redis:6379/0
       MODELOOM_PORT: ${MODELOOM_PORT:-8550}
       MODELOOM_SEED_ON_START: ${MODELOOM_SEED_ON_START:-1}

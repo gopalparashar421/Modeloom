@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 
 from modeloom.infrastructure.persistence.models import (
     DatasetRecord,
@@ -30,3 +30,7 @@ class PersistencePort(Protocol):
     def save_run(self, run: RunRecord) -> None: ...
 
     def save_model(self, model: ModelRecord) -> None: ...
+
+    def get_app_state(self, key: str) -> dict[str, Any]: ...
+
+    def set_app_state(self, key: str, value: dict[str, Any]) -> None: ...

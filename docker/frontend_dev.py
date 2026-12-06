@@ -8,7 +8,7 @@ Two modes (``MODELOOM_FLET_MODE``):
   socat). Requires a working ``serious_python`` package step.
 
 Web packaging (``flet debug web``) is not used here: Modeloom's Core deps
-(asyncpg, psycopg, redis, …) are not Pyodide-installable, and compose needs
+(psycopg, redis, …) are not Pyodide-installable, and compose needs
 Docker-DNS access to Postgres/Redis from the Python process.
 """
 

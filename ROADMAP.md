@@ -20,7 +20,7 @@ Modeloom is a local-first, open-source [Flet](http://flet.dev/) application. Its
 
 ### Product constraints (all releases until revisited)
 
-- Solo/local use first; open-source audience of technical ML practitioners. No multi-user, no third-party cloud. Backend infrastructure is **self-hosted on the user's machine via Docker Compose** (Postgres for persistence via Alembic/asyncpg/psycopg-binary, Redis for background tasks) — data never leaves that machine. See AGENTS.md ADR-014.
+- Solo/local use first; open-source audience of technical ML practitioners. No multi-user, no third-party cloud. Backend infrastructure is **self-hosted on the user's machine via Docker Compose** (Postgres for persistence via Alembic/SQLModel/psycopg, Redis for background tasks) — data never leaves that machine. See AGENTS.md ADR-014.
 - UI before engine: prove look, feel, and canvas interaction before real execution exists.
 - Beginner-friendliness comes from guidance (tooltips, readable graphs, starter templates), not from hiding depth.
 - Saying no, permanently until user revisits: guided step-by-step tours, beginner/expert mode toggle, nesting deeper than 2 levels, light theme.
@@ -111,7 +111,7 @@ Target dates are intentionally **TBD — user sets dates**. Sequence is by depen
 - User story: As a solo user, I install Modeloom lean, then open **Settings → Dependencies** and install just the framework packs I need (ML, DL, RL, Tuning, Versioning, Deploy) with visible progress — so I'm not downloading gigabytes for frameworks I'll never touch.
 - Business value: This is the open-source install story: tiny first download, honest disk usage, and a setup flow a beginner can complete without a terminal.
 - Dependencies: E5 (Settings host page). Pack definitions come from the grouped optional dependencies in `modeloom/pyproject.toml` (see AGENTS.md → Dependency Decisions).
-- Acceptance (v0.1 UI): The Dependencies page lists every pack with description, approx. size, installed/missing status, and Install/Upgrade/Remove actions with simulated progress + log output; Core (all always-installed Core deps from `pyproject.toml`: Flet stack, Celery, Redis client, `alembic`, `asyncpg`, `psycopg-binary`, `pydantic`, `python-dotenv`, `networkx`) is shown as always-installed and non-removable; Redis *server* and Postgres are shown as separate health-checked compose services (required for a healthy app — ADR-007), never disguised as pip installs. Real pack installation lands with real execution in v0.2.
+- Acceptance (v0.1 UI): The Dependencies page lists every pack with description, approx. size, installed/missing status, and Install/Upgrade/Remove actions with simulated progress + log output; Core (all always-installed Core deps from `pyproject.toml`: Flet stack, Celery, Redis client, `alembic`, `sqlmodel`, `psycopg[binary]`, `pydantic`, `python-dotenv`, `networkx`) is shown as always-installed and non-removable; Redis *server* and Postgres are shown as separate health-checked compose services (required for a healthy app — ADR-007), never disguised as pip installs. Real pack installation lands with real execution in v0.2.
 - Constraints: Only curated packs from the project's own dependency groups — no free-text "install any package" box in v1 (arbitrary installs are a security and support trap; revisit later with explicit warnings). Installing must never block or freeze the UI.
 
 **Exit criteria for v0.1:** A user who has never seen Modeloom can open a template, restyle/rearrange its pipeline, expand a node, change parameters, simulate a run, and find the resulting run — unaided.
@@ -203,7 +203,7 @@ Acceptance: The TorchRL starter trains on a standard environment with live rewar
 |------------|--------|-------|
 | E1–E9 (v0.1 UI) | In progress | Plans 002–004 foundation/studio/inspector landed in git; Plan 011 shell polish → test gate → shadcn; Plan 012 ORM (ADR-014 revise) next after 011 Phase A |
 | Plan 011 | Active | Phase A: URL nav, health icon, node offset, library groups, menu stubs → **user test** → Phase B: `flet-shadcn-ui` |
-| Plan 012 (planned) | Queued | Drop asyncpg; single psycopg + SQLModel ORM path (user direction; revises ADR-014 dual-driver) |
+| Plan 012 | In Progress | Drop asyncpg; single psycopg + SQLModel ORM path (revises ADR-014 dual-driver) |
 | E7 / Plan 008 | Queued after 011 | Context menus + keyboard/multi-select |
 | AI chat / Docusaurus | Later | See Later epics; AI after Settings host |
 

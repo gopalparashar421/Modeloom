@@ -37,7 +37,7 @@ graph TB
     end
     subgraph Infrastructure["Infrastructure — replaceable adapters"]
         StubSvc["Stub services: simulator, code-preview snippets, seed data"]
-        Persist["Postgres adapter: Alembic migrations, asyncpg + psycopg-binary (ADR-014)"]
+        Persist["Postgres adapter: Alembic + SQLModel/psycopg (ADR-014)"]
         InstallSvc["Installer: uv/pip subprocess, streamed output (app process)"]
         Broker["Redis: Celery broker + result/event channel"]
         Workers["Celery workers (v0.2+): ml / dl / rl queues, framework executors, registry store"]
@@ -63,8 +63,9 @@ graph TB
 | Canonical graph model | Typed nodes/ports/edges; compound node = reference to a subgraph; JSON-serializable at all times; validity rules (e.g. depth ≤ 2, typed port compatibility) | Import Flet; store UI-only state (pixels belong to view state, not the domain graph — positions are session/view data attached to nodes, kept separable) |
 | Node catalog & schemas | Single source of truth for node types, categories, ports, param schemas (type, default, range, help/tooltip text) and each node's mapping note to the real sklearn/Torch/TorchRL API it anticipates | Let presentation invent parameters; accept params with no plausible real-API counterpart without an explicit "UI-only" flag |
 | Templates | Versioned, declarative graph documents in `domain/templates/` (builders + registry); Home/Studio open via `application.open_template` → `build_studio_page(session=…)` | Hard-code graphs inside view code; invent `type_id`s outside `NODE_CATALOG` |
+| Platform pages | `presentation/pages/**` (Home/Datasets/Registry/Deployments/Settings shell) render Plan 002 seed/adapter IDs only; Home opens Studio via `open_template` / `create_empty_project` / `open_project`; General prefs = `app_state` key `settings.general`; pack install display = `settings.pack_install_state` (Plan 009); Registry is **render-only** (writes via Plan 007 `record_run_artifacts`) | Invent per-page names/IDs; write pack state from Settings General; invent Registry lineage |
 | Stub services | Simulated run lifecycle (queued→running→succeeded/failed/cancelled with logs/progress/metrics events), hand-written code-preview snippets per template, consistent seed data so all pages tell one story | Pretend to execute; leak "stub-ness" inconsistencies across pages (names/IDs must agree) |
-| Persistence (Postgres adapter) | All durable state behind one adapter over **Postgres** (ADR-014): tables for projects/graphs/datasets-metadata/runs/models/install-state; artifacts as local paths / Docker volumes. Schema via **Alembic**; app uses **asyncpg**, workers/migrate use **psycopg-binary**. Interface-first so pages never open raw connections | Scatter SQL/driver calls across views; store graph state only as UI control state; require third-party cloud accounts; add a third Postgres client beyond asyncpg/psycopg-binary |
+| Persistence (Postgres adapter) | All durable state behind one adapter over **Postgres** (ADR-014): tables for projects/graphs/datasets-metadata/runs/models/install-state; artifacts as local paths / Docker volumes. Schema via **Alembic**; app + workers + migrate use **SQLModel + sync psycopg** (`postgresql+psycopg://` only). Interface-first so pages never open raw connections | Scatter SQL/driver calls across views; store graph state only as UI control state; require third-party cloud accounts; add a second Postgres client beyond psycopg |
 | Command registry & context menus | Every user action (run, expand, duplicate, delete, …) is defined **once** as a command with label, icon, shortcut, enablement rule; toolbars, inspector buttons, keyboard shortcuts, and right-click menus are all rendered from it. Menus are built per target (canvas / node / edge / port / list row) by filtering commands for that target | Hand-write menu items that duplicate toolbar logic; menu-only actions with no command definition |
 | Analytics (flet-charts) | Experiments dashboard + Home mini-chart, rendered from the shared run/metric data model | Chart stub series directly inside view code; a second metrics model just for charts |
 | Dependency installer (Settings → Dependencies) | Lists packs (from Domain pack definitions mirroring `pyproject.toml` extras), shows installed state/version/size, runs install/upgrade/remove as a streamed subprocess, reports Redis-server health separately | Free-text package names; installs on the UI thread; installing the frameworks the *running worker* is using without a restart warning |
@@ -111,8 +112,8 @@ Home (template card) → Studio loads template graph document → user drags/wir
 | `python-dotenv` | **Core — added** | Loads the local `.env` (`DATABASE_URL`, Redis URL, service ports). This is the correct package — the removed `dotenv` (Group 9) was a different, ambiguous one. |
 | `alembic` | **Core — added (ADR-014)** | Schema migrations; entrypoint runs `alembic upgrade head` on every app start (idempotent). Hand-written numbered revisions only — **no** `--autogenerate`. |
 | `sqlmodel` | **Core — added (ADR-014)** | Table/schema models for Postgres; numbered Alembic migrations apply `SQLModel.metadata` (not raw SQL scripts). |
-| `asyncpg` | **Core — added (ADR-014)** | Async Postgres driver for the app process / persistence adapter. |
-| `psycopg-binary` | **Core — added (ADR-014)** | Sync Postgres driver for Alembic migration runs and Celery workers (v0.2+). |
+| `psycopg[binary]` | **Core — added (ADR-014); sole driver (Plan 012)** | Sync Postgres driver for SQLModel sessions, Alembic, health probes, and Celery workers (v0.2+). |
+| `asyncpg` | **Removed (Plan 012 / ADR-014 amendment)** | Dual-driver + dual-DSN complexity dropped; app uses the same sync psycopg path as migrate/workers. |
 | `networkx` | **Core — added (Plan 002)** | Cycle/topo/reachability inside domain graph services (Reuse Audit); not hand-rolled. |
 | `supabase` | **Removed (ADR-014)** | Was Core under ADR-013; persistence is direct Postgres — no PostgREST/Auth/Storage client. |
 
@@ -188,7 +189,8 @@ Home (template card) → Studio loads template graph document → user drags/wir
 
 | Dependency | Verdict — why removed |
 |------------|------------------------|
-| `supabase` | Removed under ADR-014 — persistence is Postgres + Alembic + asyncpg + psycopg-binary only. |
+| `supabase` | Removed under ADR-014 — persistence is Postgres + Alembic + SQLModel/psycopg only. |
+| `asyncpg` | Removed under Plan 012 / ADR-014 amendment — sole driver is sync psycopg. |
 | `dask`, `grpcio` | Scale-out/RPC machinery duplicating the Celery task plane; solo-local needs neither. |
 | `ray[rllib]` | Largest overlap in the file: duplicates Celery (distribution) *and* TorchRL (RL). Removing it is the single biggest install-size win. |
 | `lightning` | Training-loop framework overlapping `accelerate` + raw Torch, which the DL pack already commits to. One training abstraction, not two. |
@@ -217,7 +219,7 @@ These were previously removed for having no epic. The user has since claimed the
 
 **On numba ("isn't it good for faster training?"):** Mostly no for Modeloom's named frameworks — scikit-learn, XGBoost/LightGBM, and Torch are already compiled/GPU code; numba cannot accelerate their internals, and wrapping their calls changes nothing. Where numba genuinely earns its keep is *custom* numeric code the user writes: Custom-Python-node kernels, feature engineering loops, RL environment step functions, HMM/Monte-Carlo inner loops. Hence `compute` as an opt-in worker pack — right tool, scoped claim, and its `llvmlite` wheel lag on new Pythons is contained to users who install that pack.
 
-**Lock status:** `uv.lock` refreshed 2026-12-04 for ADR-014 (`alembic`/`asyncpg`/`psycopg[binary]`/`flet-web` in; `supabase` out). Still open: per-pack *install* smoke tests (starting with `ml`); Python `>=3.14` remains an aggressive floor for ML wheel availability (DD-001).
+**Lock status:** refreshed 2026-12-06 for Plan 012 (`asyncpg` out; sole `psycopg[binary]` + SQLModel). Still open: per-pack *install* smoke tests (starting with `ml`); Python `>=3.14` remains an aggressive floor for ML wheel availability (DD-001).
 
 ## Open-Source Reuse Audit ("are we reinventing anything?")
 
@@ -225,7 +227,7 @@ Reviewed 2026-12-04 across the whole application, not just ML. Verdict per area 
 
 | Area | Verdict | What we use / why custom |
 |------|---------|--------------------------|
-| Backend (DB + migrations) | **Adopt** | Postgres in Docker Compose + **Alembic** + **asyncpg** / **psycopg-binary** (ADR-014). No self-hosted Supabase/PostgREST stack. Artifacts = local paths/volumes. |
+| Backend (DB + migrations) | **Adopt** | Postgres in Docker Compose + **Alembic** + **SQLModel / psycopg** (ADR-014). No self-hosted Supabase/PostgREST stack. Artifacts = local paths/volumes. |
 | Background jobs / scheduling | **Adopt** | Celery + Redis (ADR-007). The canvas *executor* (graph → task sequence) is custom; the queue underneath is not. |
 | Charts / code editing | **Adopt** | Official `flet-charts`, `flet-code-editor` (ADR-010). |
 | Param schemas → forms + validation | **Adopt** | **Pydantic** models are the schema source of truth (added to core 2026-12-04); the inspector *renders* them. Hand-rolled schema dicts/validators would be reinvention. Settings/config likewise ride Pydantic + `python-dotenv`. |
@@ -253,7 +255,7 @@ Reviewed 2026-12-04 across the whole application, not just ML. Verdict per area 
 
 - **Canvas feel (validates first):** drag/connect/pan/zoom at ~30 visible nodes per level with no perceptible lag; edge redraw tracks node drag continuously. If Flet can't hit this, the product premise changes — hence the spike gate.
 - **Learnability:** an unaided first-time user can explain a loaded template and expand/return from a compound node (idea-doc assumption tests).
-- **Installability (open-source, solo users):** lean Core pip install (Flet stack + Celery/Redis clients + Alembic/asyncpg/psycopg-binary); framework packs are installed explicitly from Settings → Dependencies; **runtime** requires the Docker Compose stack (Postgres + Redis + app in Flet web mode). Missing Redis/Postgres = unhealthy backend with guided `docker compose up` recovery — not a supported degraded explore mode (ADR-007).
+- **Installability (open-source, solo users):** lean Core pip install (Flet stack + Celery/Redis clients + Alembic/SQLModel/psycopg); framework packs are installed explicitly from Settings → Dependencies; **runtime** requires the Docker Compose stack (Postgres + Redis + app in Flet web mode). Missing Redis/Postgres = unhealthy backend with guided `docker compose up` recovery — not a supported degraded explore mode (ADR-007).
 - **Replaceability:** simulator ↔ Celery executor swap touches Infrastructure only; adding a node = catalog entry (+schema), not view code.
 - **Responsiveness:** long training never blocks the UI (Celery workers, ADR-007); installs never block the UI (streamed subprocess, ADR-011); chart updates from live run events must throttle to a sane refresh cadence rather than re-render per event.
 
@@ -271,7 +273,7 @@ Reviewed 2026-12-04 across the whole application, not just ML. Verdict per area 
 | DD-002 | Flet version truth | **Canvas-scope re-verified 2026-12-04** on locked `flet==1.1.4` (`spikes/canvas/API_NOTES.md`): use `flet.canvas.Canvas` (not `ft.Canvas`); InteractiveViewer / GestureDetector / ContextMenu signatures recorded. Broader app APIs still re-check as features land | Full app surfaces re-verified against lockfile as they are built | **Medium** (was High — spike gate portion done) |
 | DD-003 | Canvas technology | **Resolved (ADR-005, 2026-12-04):** Composition A only (`InteractiveViewer` + Stack + `flet.canvas` edges); manual viewport (B) rejected — no fallback retained | Studio (Plan 003) implements A behind `CanvasViewport` | **Closed** |
 | DD-004 | Graph semantics vs DL/RL reality | Product language is DAG/edges; DL has a training loop, RL an env↔agent cycle | **Resolved (2026-12-05, Plan 005 Task 1):** Domain graph stays a **DAG** (cycles rejected). Iteration lives inside **compound** nodes. Expanded Train/Agent views are an **unrolled one-iteration DAG** plus a UI-only `loop_boundary` node declaring `loop_kind` (`epoch`/`batch`/`episode`) — never cyclic edges or fake linear “cycle” wiring. | **Closed** |
-| DD-005 | Persistence | **Resolved (ADR-014):** Postgres + Alembic + asyncpg + psycopg-binary via Docker Compose. Remaining: rework Plan 002 M3 off the prior Supabase vendor path; prove migrate-on-start + health UX | Slim compose (Postgres + Redis + app) proven end-to-end; primary run mode is compose web (ADR-001/007) | **High** |
+| DD-005 | Persistence | **Resolved (ADR-014 + Plan 012):** Postgres + Alembic + SQLModel/psycopg (sole driver) via Docker Compose. Remaining: prove migrate-on-start + health UX under the single-URL shape | Slim compose (Postgres + Redis + app) proven end-to-end; primary run mode is compose web (ADR-001/007) | **High** |
 | DD-006 | Repo shape | Project nested in `modeloom/` subdir of the repo root; README carries the product pitch (no screenshot yet); no package structure or tests yet | Implementation defines package layout honoring the layer boundaries above; README gains a screenshot when v0.1 exists | Medium |
 | DD-007 | Celery/Redis on a solo Windows machine | Celery lacks native Windows prefork; bare-metal Redis on Windows is painful — but **product runtime is Docker Compose**, so Redis/Celery run in Linux containers. Remaining friction is Docker Desktop itself + worker pool mode inside containers at v0.2 | Compose is the only supported runtime; Settings → Dependencies health probes + first-run UX absorb startup weight; worker pool documented at v0.2; no “app without Redis” path (ADR-007 revised 2026-12-04) | **High** — operational cost of the always-on stack, not a soft-degraded mode |
 | DD-008 | In-app installer failure modes | Pack installs can fail (network, wheel/platform gaps, version conflicts), partially install, or invalidate running workers | Per-pack status probing, streamed logs retained after failure, one-click retry, "restart workers" state; packs resolve independently so one failure can't corrupt Core | Medium |
@@ -316,7 +318,7 @@ Reviewed 2026-12-04 across the whole application, not just ML. Verdict per area 
 
 ### ADR-008: Dependency segmentation into core + named packs
 - **Status:** Accepted — **implemented in `modeloom/pyproject.toml` (2026-12-02)**, verdicts in Dependencies above
-- **Decision:** Core = `flet`, `flet-charts`, `flet-code-editor`, `flet-web`, `celery`, `redis`, `pydantic`, `python-dotenv`, `networkx`, plus (ADR-014) `alembic`, `sqlmodel`, `asyncpg`, `psycopg-binary`. **`supabase` is not Core.** Everything else is an optional pack mirroring the installer UI: `data`, `ml`, `dl`, `rl`, `tuning`, `versioning`, `deploy`, plus an `all` convenience extra. Dev tools (`pytest`, `ruff`) are a dependency-group, never user-installed.
+- **Decision:** Core = `flet`, `flet-charts`, `flet-code-editor`, `flet-web`, `celery`, `redis`, `pydantic`, `python-dotenv`, `networkx`, plus (ADR-014) `alembic`, `sqlmodel`, `psycopg[binary]` (**sole** Postgres driver — `asyncpg` removed in Plan 012). **`supabase` is not Core.** Everything else is an optional pack mirroring the installer UI: `data`, `ml`, `dl`, `rl`, `tuning`, `versioning`, `deploy`, plus an `all` convenience extra. Dev tools (`pytest`, `ruff`) are a dependency-group, never user-installed.
 - **Consequences:** (+) first install is small; disk use is honest; pack boundaries force the "which release needs this?" question. (−) pack floors were carried over un-resolution-tested — refreshing `uv.lock` and smoke-testing installs is outstanding work (DD-001).
 
 ### ADR-009: One command registry drives toolbar, shortcuts, and right-click menus
@@ -342,12 +344,12 @@ Reviewed 2026-12-04 across the whole application, not just ML. Verdict per area 
 ### ADR-013: Self-hosted Supabase (Docker Compose) is the persistence/backend infrastructure
 - **Status:** **Superseded by ADR-014 (2026-12-04)** — user directed a lean Postgres-only persistence stack. Kept for history: had chosen the official self-hosted Supabase compose (PostgREST/Auth/Storage/Kong/Studio) with `supabase-py` and no direct Postgres driver.
 
-### ADR-014: Postgres + Alembic + asyncpg + psycopg-binary is the persistence stack
-- **Status:** Accepted (user direction, 2026-12-04; revises ADR-001, supersedes ADR-006 and ADR-013)
-- **Decision:** Modeloom ships a repo-root `docker-compose.yml` with **Postgres**, **Redis** (always-on Celery broker + run events, ADR-007), the **Flet app service in web mode** (primary run mode per ADR-001), and from v0.2 **Celery worker service(s)** — **not** the vendored Supabase multi-service stack. A root `Dockerfile` builds the app image from `modeloom/`. All durable metadata lives in Postgres volumes; artifacts use local paths / named volumes. Schema is **SQLModel** table models applied by **hand-written numbered Alembic** revisions (no `--autogenerate`). The persistence adapter talks SQL through **`asyncpg`** (app/async) and **`psycopg-binary`** (sync: Alembic runs + Celery workers) — **no other Postgres clients** (`supabase` removed from Core). Views never open drivers directly.
+### ADR-014: Postgres + Alembic + SQLModel/psycopg is the persistence stack
+- **Status:** Accepted (user direction, 2026-12-04; **amended 2026-12-06 Plan 012** — sole sync driver; revises ADR-001, supersedes ADR-006 and ADR-013)
+- **Decision:** Modeloom ships a repo-root `docker-compose.yml` with **Postgres**, **Redis** (always-on Celery broker + run events, ADR-007), the **Flet app service in web mode** (primary run mode per ADR-001), and from v0.2 **Celery worker service(s)** — **not** the vendored Supabase multi-service stack. A root `Dockerfile` builds the app image from `modeloom/`. All durable metadata lives in Postgres volumes; artifacts use local paths / named volumes. Schema is **SQLModel** table models applied by **hand-written numbered Alembic** revisions (no `--autogenerate`). The persistence adapter, health probes, Alembic, and (v0.2+) Celery workers all use **SQLModel sessions over sync `psycopg`** — **one** Postgres driver, **one** `DATABASE_URL` form: `postgresql+psycopg://…` (no dialect-rewriting helpers; `asyncpg` removed from Core). Views never open drivers directly. `PersistencePort` remains sync; long UI work may use `page.run_thread` at call sites later if needed.
 - **Idempotent migrate-on-start:** the app entrypoint **always** runs `alembic upgrade head` (or equivalent) before serving. Migrations must remain **idempotent** so entrypoint re-runs on every restart/redeploy are safe (Alembic version table + revision discipline). Do not rely on a separate one-shot migrate container for normal bring-up.
-- **Consequences:** (+) Much lighter first-run than Supabase (~3 product services vs ~10); standard Python migration tooling; clear async/sync driver split. (−) No PostgREST/Studio/Auth/Storage out of the box — file/artifact story is path/volume-based; implementers own SQL + Alembic hygiene.
-- **Alternatives rejected:** Keep ADR-013 Supabase stack (user rejected for v0.1 persistence); JSON-only files (ADR-006); adding further DB clients beyond asyncpg/psycopg-binary.
+- **Consequences:** (+) Much lighter first-run than Supabase (~3 product services vs ~10); standard Python migration tooling; one DSN shape end-to-end. (−) No PostgREST/Studio/Auth/Storage out of the box — file/artifact story is path/volume-based; implementers own SQL + Alembic hygiene; sync DB calls must stay short or run off the UI thread.
+- **Alternatives rejected:** Keep ADR-013 Supabase stack (user rejected for v0.1 persistence); JSON-only files (ADR-006); dual asyncpg + psycopg clients / dual-DSN helpers (dropped in Plan 012); thin async facade over sync sessions (YAGNI — port already sync).
 
 ## Roadmap Readiness
 

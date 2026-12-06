@@ -10,7 +10,6 @@ requires-python = ">=3.14"
 # app (each pack maps 1:1 to an installer entry). See AGENTS.md → Dependencies.
 dependencies = [
     "alembic>=1.14.0",
-    "asyncpg>=0.30.0",
     "celery>=5.6.3",
     "flet>=1.1.4",
     "flet-charts>=1.1.4",

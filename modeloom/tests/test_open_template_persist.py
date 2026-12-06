@@ -43,6 +43,12 @@ class _SaveOnlyStore:
     def save_model(self, model: ModelRecord) -> None:
         return None
 
+    def get_app_state(self, key: str) -> dict:
+        return {}
+
+    def set_app_state(self, key: str, value: dict) -> None:
+        return None
+
 
 def test_open_template_raises_when_project_missing_after_save() -> None:
     with pytest.raises(OpenTemplateError, match="missing after save"):

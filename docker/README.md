@@ -71,7 +71,7 @@ Rebuild when `pyproject.toml` / `uv.lock` change. Source-only edits in compose.d
 
 In debug mode the Flutter UI runs on a virtual display (Xvfb), not on `MODELOOM_PORT` — use DevTools for the element tree.
 
-In-container URLs stay `postgresql://…@postgres:5432/…` and `redis://redis:6379/0`.
+In-container URLs stay `postgresql+psycopg://…@postgres:5432/…` and `redis://redis:6379/0`.
 
 ## Schema
 
