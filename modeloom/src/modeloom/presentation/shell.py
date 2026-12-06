@@ -111,7 +111,7 @@ def build_shell(
         if route is AppRoute.DEPLOYMENTS:
             return build_deployments_page(registry=command_host.registry)
         if route is AppRoute.SETTINGS:
-            return build_settings_page(store, health)
+            return build_settings_page(store, health, page=page)
         if route is AppRoute.EXPERIMENTS:
             sess = studio_session["session"]
             return build_experiments_page(

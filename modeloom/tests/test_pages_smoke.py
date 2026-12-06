@@ -43,5 +43,13 @@ def test_build_all_platform_pages() -> None:
         redis_ok=True,
         detail="Backend ready",
     )
-    settings = build_settings_page(store, health)
+    settings = build_settings_page(store, health, page=page)
     assert settings is not None
+
+
+def test_dependencies_panel_builds() -> None:
+    from modeloom.presentation.settings.dependencies import build_dependencies_panel
+
+    store = InMemoryPersistence()
+    panel = build_dependencies_panel(store)
+    assert panel is not None

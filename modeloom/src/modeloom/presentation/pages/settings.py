@@ -1,4 +1,4 @@
-"""Settings shell — General, Backend health, Dependencies host (Plan 006 M5)."""
+"""Settings shell — General, Backend health, Dependencies (Plan 006 M5 / Plan 009)."""
 
 from __future__ import annotations
 
@@ -7,13 +7,15 @@ import contextlib
 import flet as ft
 import flet_shadcn_ui as shad
 
-from modeloom.application.backend_health import BackendHealth
+from modeloom.application.backend_health import BackendHealth, BackendStatus
 from modeloom.application.general_settings import (
     load_general_settings,
     save_general_settings,
 )
+from modeloom.application.pack_install import backend_health_items
 from modeloom.infrastructure.persistence.port import PersistencePort
 from modeloom.presentation.pages._layout import page_scaffold
+from modeloom.presentation.settings.dependencies import build_dependencies_panel
 from modeloom.presentation.theme import Tokens
 
 
@@ -21,6 +23,7 @@ def build_settings_page(
     store: PersistencePort,
     health: BackendHealth,
     *,
+    page: ft.Page | None = None,
     dependencies_slot: ft.Control | None = None,
 ) -> ft.Control:
     settings = load_general_settings(store)
@@ -42,29 +45,50 @@ def build_settings_page(
 
     confirm_switch.on_change = on_confirm_change
 
-    pg = "ok" if health.postgres_ok else "down"
-    rd = "ok" if health.redis_ok else "down"
-    backend_block = ft.Column(
-        spacing=Tokens.space_sm,
-        tight=True,
-        controls=[
-            ft.Text(f"Status: {health.status.value}", weight=ft.FontWeight.W_600),
-            ft.Text(f"Postgres: {pg}"),
-            ft.Text(f"Redis: {rd}"),
-            ft.Text(health.detail, size=12, color=Tokens.text_muted),
-            ft.Text(
-                "Health is live from probes — never persisted in app_state.",
-                size=11,
-                color=Tokens.warn,
-            ),
-        ],
+    items = backend_health_items(health)
+    unhealthy = health.status is not BackendStatus.READY
+    health_rows: list[ft.Control] = [
+        ft.Text(
+            f"App status: {health.status.value}"
+            + (" — not a soft explore mode (ADR-007)" if unhealthy else ""),
+            weight=ft.FontWeight.W_600,
+            color=Tokens.danger if unhealthy else Tokens.ok,
+        ),
+    ]
+    for item in items:
+        color = Tokens.ok if item.ok else Tokens.danger
+        if item.id == "workers":
+            color = Tokens.warn
+        health_rows.append(
+            ft.Column(
+                spacing=2,
+                tight=True,
+                controls=[
+                    ft.Text(
+                        f"{item.title}: {'ok' if item.ok else 'needs attention'}",
+                        color=color,
+                        weight=ft.FontWeight.W_500,
+                    ),
+                    ft.Text(item.detail, size=12, color=Tokens.text_muted),
+                    ft.Text(
+                        item.fix_hint,
+                        size=11,
+                        color=Tokens.warn if not item.ok else Tokens.text_muted,
+                    ),
+                ],
+            )
+        )
+    health_rows.append(
+        ft.Text(
+            "Health is live from probes — never persisted in app_state. "
+            "Redis/Postgres are not pip packs.",
+            size=11,
+            color=Tokens.warn,
+        )
     )
+    backend_block = ft.Column(spacing=Tokens.space_sm, tight=True, controls=health_rows)
 
-    deps = dependencies_slot or ft.Text(
-        "Dependencies pack UI arrives in Plan 009.",
-        color=Tokens.text_muted,
-        size=13,
-    )
+    deps = dependencies_slot or build_dependencies_panel(store, page=page)
 
     body = ft.Column(
         expand=True,
@@ -112,6 +136,6 @@ def build_settings_page(
     )
     return page_scaffold(
         "Settings",
-        subtitle="General prefs persist; pack install state is Plan 009.",
+        subtitle="General prefs + curated packs (simulated install in v0.1).",
         body=body,
     )
